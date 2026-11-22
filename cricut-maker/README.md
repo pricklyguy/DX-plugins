@@ -16,3 +16,9 @@ device replies carry the inner length byte-swapped (`09 00`).
 
 Install: copy this folder (or a zip with `plugin.json` at top) into DemonX's plugins folder, `npm install` for none at runtime
 (DemonX supplies `serialport`).
+
+## Status (2026-11-22)
+Proven live on a Maker (serial Q040521I1232) both via `tools/probe.mjs` and inside DemonX Design (Settings > Plugins, zip install):
+full plaintext handshake, c7 key unwrap, authenticated encrypted reads (`60`, `73`, `a0 00 d0/d4`). Read-only only.
+Finding: the c7 reply only unwraps under K if registers `a0 00 a3/9b/11/65/66` were read first (as Design Space does).
+Not mapped / not implemented: any motion, cut, or write opcode.

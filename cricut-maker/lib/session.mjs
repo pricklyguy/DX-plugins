@@ -73,7 +73,7 @@ export class CricutSession {
     if (!this.sessionKey) throw new Error('no session key');
     if (!JOB_OPS.has(payload[0])) throw new Error(`opcode 0x${payload[0].toString(16)} is not an allowed job command`);
     const f = await this._rawExchange(frame ?? encryptCommand(this.sessionKey, payload), timeoutMs);
-    if (!f.encrypted) throw new Error(`device replied in plaintext: ${f.body.toString('hex')}`);
+    if (!f.encrypted) throw new Error(`device replied in PLAINTEXT (len ${f.body.length}, ${f.body.toString('hex') || 'empty'}) to opcode 0x${payload[0].toString(16)} - the secure session may have been reset`);
     const r = decryptFrameBody(this.sessionKey, f.body);
     if (!r.ok) throw new Error('reply failed checksum');
     return r.payload;

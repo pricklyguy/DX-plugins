@@ -65,6 +65,10 @@ export async function settle(session, { log = () => {}, timeoutMs = 30000, label
 
 export async function runJob(session, verts, opts = {}) {
   try { return await runJobInner(session, verts, opts); }
+  catch (e) {
+    try { const s = await readStatus(session); (opts.log ?? (() => {}))('status at failure', { s60: hx(s.s60), s73: hx(s.s73) }); } catch (e2) { (opts.log ?? (() => {}))('status at failure', 'unreadable: ' + e2.message); }
+    throw e;
+  }
   finally { if (session.armed) await restoreLights(session, opts.log); }
 }
 

@@ -52,6 +52,17 @@ export async function restoreLights(session, log = () => {}) {
   for (const c of ['68 ff', '78 46 00 f0']) { try { log(c, hx(await session.job(Buffer.from(c.replaceAll(' ', ''), 'hex')))); } catch (e) { log('lights', e.message); } }
 }
 
+/** Wait until the 60 status reports not-busy (Design Space sends 30 only once status returns to idle). */
+export async function settle(session, { log = () => {}, timeoutMs = 30000, label = '' } = {}) {
+  const t0 = Date.now();
+  for (;;) {
+    const s = await readStatus(session);
+    if (!s.busy) { log('settled' + label, hx(s.s60)); return s; }
+    if (Date.now() - t0 > timeoutMs) throw new Error('machine stayed busy' + label);
+    await sleep(100);
+  }
+}
+
 export async function runJob(session, verts, opts = {}) {
   try { return await runJobInner(session, verts, opts); }
   finally { if (session.armed) await restoreLights(session, opts.log); }
@@ -76,6 +87,7 @@ async function runJobInner(session, verts, { dry = false, log = () => {}, bounds
 
   log('phase', 'setup');
   await send('22', Buffer.from([0x22, 0, 0, 0]));
+  await settle(session, { log, label: ' (after prelude)' });
   await send('30', JOB.config30);
   const ack31 = await send('31', JOB.pressure31);
   if (!ack31.equals(JOB.pressureAck)) {
@@ -90,6 +102,7 @@ async function runJobInner(session, verts, { dry = false, log = () => {}, bounds
   await send('22', Buffer.from([0x22, 0, 0, 0]));
   if (dry) { log('phase', 'dry run: stopping before approach/path'); return { dry: true, records: recs.length }; }
 
+  await settle(session, { log, label: ' (before approach)' });
   log('phase', 'approach (carriage/mat move to the start of the cut)');
   await send('76', approach, 20000);
   await send('21', Buffer.from([0x21, 0, 0, 0]));

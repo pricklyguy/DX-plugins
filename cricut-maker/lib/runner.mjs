@@ -29,13 +29,14 @@ export function planJob(verts, bounds) {
  * event in the 60 status (byte2 bit 0x10), ack it (71 0f), then 78 02 04 00 / 68 ff / 78 01 01 00. NO motion.
  * Returns the status seen when the button was pressed. Throws on timeout.
  */
-export async function awaitGo(session, { log = () => {}, timeoutMs = 120000 } = {}) {
+export async function awaitGo(session, { log = () => {}, timeoutMs = 120000, abort = () => false } = {}) {
   const H = (s) => Buffer.from(s.replaceAll(' ', ''), 'hex');
   for (const c of ['78 00 00 00', '78 02 08 00'])  // Go flashing only: the mat is already loaded, so no Load prompt
     log(c, hx(await session.job(H(c))));
   log('phase', 'WAITING: press the flashing Go button on the machine');
   const t0 = Date.now();
   while (Date.now() - t0 < timeoutMs) {
+    if (abort()) throw new Error('cancelled before the cut started');
     const s = await readStatus(session);
     if (s.s60[2] & 0x10) {
       log('button event', { s60: hx(s.s60), s73: hx(s.s73) });
@@ -73,7 +74,7 @@ export async function runJob(session, verts, opts = {}) {
   finally { if (session.armed) await restoreLights(session, opts.log); }
 }
 
-async function runJobInner(session, verts, { dry = false, log = () => {}, bounds, requireGo = true, acceptPressureAck = false } = {}) {
+async function runJobInner(session, verts, { dry = false, log = () => {}, bounds, requireGo = true, acceptPressureAck = false, abort = () => false } = {}) {
   const { recs, approach } = planJob(verts, bounds);
   let st = await readStatus(session);
   for (let i = 0; i < 80 && st.busy; i++) { if (i === 0) log('phase', 'machine busy, waiting up to 20 s for idle'); await sleep(250); st = await readStatus(session); }
@@ -83,7 +84,7 @@ async function runJobInner(session, verts, { dry = false, log = () => {}, bounds
 
   const send = async (name, payload, timeoutMs) => { const r = await session.job(payload, { timeoutMs }); log(name, hx(r)); return r; };
 
-  if (requireGo) await awaitGo(session, { log });
+  if (requireGo) await awaitGo(session, { log, abort });
 
   log('phase', 'prelude (machine will make a ~7 s preparation move)');
   await send('b9', Buffer.from([0xb9]));

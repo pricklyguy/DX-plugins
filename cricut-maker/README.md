@@ -22,3 +22,10 @@ Proven live on a Maker (serial Q040521I1232) both via `tools/probe.mjs` and insi
 full plaintext handshake, c7 key unwrap, authenticated encrypted reads (`60`, `73`, `a0 00 d0/d4`). Read-only only.
 Finding: the c7 reply only unwraps under K if registers `a0 00 a3/9b/11/65/66` were read first (as Design Space does).
 Not mapped / not implemented: any motion, cut, or write opcode.
+
+## v0.2.0 - cutting (2026-11-22)
+Cut workflow in the plugin window: pick one closed single-outline shape (select it, or keep one on a cut layer), preview it on the mat,
+tick the safety checklist, press **Start cut**, then press the machine's flashing **Go** button. Mat position = design position + 0.25 in
+(verified with calipers: 6.38 mm). Limits: one closed outline without holes, up to ~50 path points (a few straight-edged corners; curves/circles
+are refused), inside a 12 x 12 in area. There is NO software stop once the path is sent: use the machine's Pause button or power switch.
+Command-line equivalents: `node tools/cut.mjs --plan|--dry|--go --square 1`.

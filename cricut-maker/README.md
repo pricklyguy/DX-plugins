@@ -29,3 +29,6 @@ tick the safety checklist, press **Start cut**, then press the machine's flashin
 (verified with calipers: 6.38 mm). Limits: one closed outline without holes, up to ~50 path points (a few straight-edged corners; curves/circles
 are refused), inside a 12 x 12 in area. There is NO software stop once the path is sent: use the machine's Pause button or power switch.
 Command-line equivalents: `node tools/cut.mjs --plan|--dry|--go --square 1`.
+
+After updating the plugin, **restart DemonX**: it keeps the old server modules loaded until then (a stale `session.arm is not a function` error is the symptom).
+Circles/curves are refused for now: one path message holds ~50 points and multi-message paths are not mapped (needs a Design Space circle capture).

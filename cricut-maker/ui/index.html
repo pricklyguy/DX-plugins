@@ -120,5 +120,5 @@
   $('refresh').onclick = () => parent.postMessage({ type: 'demonx:get-design' }, location.origin);
   window.addEventListener('message', (e) => { if (e.origin !== location.origin || e.data?.type !== 'demonx:design') return; design = e.data; replan(); });
   parent.postMessage({ type: 'demonx:get-design' }, location.origin);
-  drawMat(null); update(); poll();
+  drawMat(null); update(); call('reset', {}).then(poll);
 </script></body></html>

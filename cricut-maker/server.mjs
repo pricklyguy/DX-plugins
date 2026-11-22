@@ -67,6 +67,12 @@ export default async function activate(api) {
 
   api.route('GET', 'job', async (req, res, ctx) => ctx.json(200, { state: job.state, error: job.error, log: job.log.slice(-60) }));
 
+  // clears a finished/failed job so a reopened window starts clean (never touches a running job)
+  api.route('POST', 'reset', async (req, res, ctx) => {
+    if (jobRunning()) return ctx.json(409, { ok: false, error: 'a cut is in progress' });
+    job = { state: 'idle', log: [], error: null, cancel: false }; ctx.json(200, { ok: true });
+  });
+
   api.route('POST', 'cancel', async (req, res, ctx) => {
     if (job.state === 'waiting-go') { job.cancel = true; return ctx.json(200, { ok: true, note: 'cancelling before the cut starts' }); }
     if (jobRunning()) return ctx.json(409, { ok: false, error: 'the cut has started: it cannot be stopped from software. Use the machine\'s Pause button or power switch.' });

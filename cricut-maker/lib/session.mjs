@@ -98,10 +98,15 @@ export class CricutSession {
     for (const op of [[0xb9], [0xa0, 0, 0xa3], [0xa0, 0, 0x9b], [0xa0, 0, 0x11], [0x0a], [0xa4], [0x60, 0, 0, 0], [0xa0, 0, 0x65], [0xa0, 0, 0x66]]) note(`op ${Buffer.from(op).toString('hex')}`, { reply: (await this.plain(Buffer.from(op))).toString('hex') });
 
     const K = wrappingKeyFor(this.serial, wrappingKeyHex);
-    const resp = await this.plain(buildC7());
-    if (resp.length !== 48) throw new Error(`c7 reply is ${resp.length} bytes, expected 48`);
-    note('c7', { reply: resp.toString('hex') });
-    this.sessionKey = deriveSessionKey(K, resp);
+    // Design Space retries c7 until the device answers sanely (its first tries in the circle capture gave junk offsets 46 and 90, the third worked)
+    let resp = null;
+    for (let attempt = 1; attempt <= 6; attempt++) {
+      resp = await this.plain(buildC7());
+      if (resp.length !== 48) throw new Error(`c7 reply is ${resp.length} bytes, expected 48`);
+      note('c7', { attempt, reply: resp.toString('hex') });
+      try { this.sessionKey = deriveSessionKey(K, resp); break; }
+      catch (e) { if (attempt === 6) throw e; note('c7 retry', { why: e.message }); await new Promise((r) => setTimeout(r, 300)); }
+    }
     const poll = await this.secure(Buffer.from([0x60, 0, 0, 0])); // proves the key: reply must decrypt with a valid checksum
     note('secure 60', { payload: poll.payload.toString('hex') });
     return { serial: this.serial, status60: poll.payload };

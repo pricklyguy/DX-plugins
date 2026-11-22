@@ -59,7 +59,8 @@ export async function runJob(session, verts, opts = {}) {
 
 async function runJobInner(session, verts, { dry = false, log = () => {}, bounds, requireGo = true, acceptPressureAck = false } = {}) {
   const { recs, approach } = planJob(verts, bounds);
-  const st = await readStatus(session);
+  let st = await readStatus(session);
+  for (let i = 0; i < 80 && st.busy; i++) { if (i === 0) log('phase', 'machine busy, waiting up to 20 s for idle'); await sleep(250); st = await readStatus(session); }
   log('status', { s60: hx(st.s60), s73: hx(st.s73) });
   if (!st.matLoaded) throw new Error('no mat loaded: press Load/Unload on the machine to load the mat first');
   if (st.busy) throw new Error('machine reports busy');

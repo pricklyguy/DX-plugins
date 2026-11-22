@@ -1,0 +1,58 @@
+{
+  "K": "184086c9cbb2e51e002c878a8b0538d9aa603694dbc3dd83551621e2ad37cd4c",
+  "serial": "Q040521I1232",
+  "sessions": [
+    {
+      "ct": "c447ae58b63ffbfbf3cee84ac1cc46fd9e6453629efce70ea95ba83427f1604de790398c5aa14d9765bd039a03e8d844",
+      "offset": 1,
+      "key": "52e3cf5938fb4052fe09dbb883cd769ab75893f11c6af23f20df0998cff1fa48"
+    },
+    {
+      "ct": "678559c7057b6542d0e89b53451487199187539bd00912003b12b16b91f00cf7fd8ee3c446d7720a7f3a9186ad5a7668",
+      "offset": 1,
+      "key": "91ee27370072857bb353697fbac0d0a7e3e020fed2cfa0a8f14f8d754dd42a8a"
+    },
+    {
+      "ct": "434d72b70e26d15130f5ffe2b7e1142227e2aaa1903b23c2518151ff43ab6991c3298cd473374d0203567032405ff44c",
+      "offset": 1,
+      "key": "fa727e5823ffc817da8ede316ad0eb125fe8b2d622a6a49b2dfa23c54644fe9a"
+    },
+    {
+      "ct": "b62f28b67b87ceed2d033ecad08836f9758e2d81d37fc9160c8a17b11702bf761cb2b8ac48e4152dbb0b377eb81b2d21",
+      "offset": 1,
+      "key": "74380b0aadf86e29c12ddcbcd77ee0bf754eb43a2d6eace00300ef2cd6b2ee99"
+    }
+  ],
+  "liveCapture": {
+    "note": "live_hooked2.pcapng: device's raw c7 response body (the 48 bytes after 00 30) decrypts under K to the key the process installed",
+    "c7response": "47b7a092dfd1bfdf04ad7db73ed3550443b070e46f5f702d3adeac3da55a7d63bd9c7a7af91e5429ed1d910128e31ce0",
+    "key": "e3d83b6c9c89e05a8aecef1ff8920c63ac60ff4bcc120b9460d087c4813f5606",
+    "frames": [
+      {
+        "dir": "host",
+        "cipher": "23b8abb4585acb63843f1b3f6f48fad0",
+        "payload": "60000000"
+      },
+      {
+        "dir": "host",
+        "cipher": "9da4cedfb64b3d5ed4a2db431304f1d5",
+        "payload": "73"
+      },
+      {
+        "dir": "host",
+        "cipher": "3af91b1af798889da230ba5aeca09915",
+        "payload": "a000d0"
+      },
+      {
+        "dir": "device",
+        "cipher": "fa85bcca568cc20d5c3c27a60f3f79f7",
+        "payloadPrefix": "60680000"
+      },
+      {
+        "dir": "device",
+        "cipher": "a4ddfa26db2cb64f36d702f5c82654f0",
+        "payloadPrefix": "a000d0"
+      }
+    ]
+  }
+}

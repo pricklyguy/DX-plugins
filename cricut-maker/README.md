@@ -39,3 +39,7 @@ Decoded from a Design Space 1.5 in circle capture (`test/circle-vectors.json`): 
 0.01 mm chord tolerance, and the overcut past the start is 1.05 mm along the curve (0.8 mm along the first edge for corner starts).
 Limit: one closed outline, no holes, at most 400 path records (only a 269-record circle is verified on the machine so far; the first
 long cut should be supervised). `node tools/cut.mjs --plan|--dry|--go --circle 1.5`.
+
+**Verified on the machine (2026-11-22, v0.3.2):** a 1.5 in circle (Design Space capture replay) and a mixed outline of straight edges, 90 degree corners and a circular arc
+(79 outline points -> 117 path records in 3 messages) cut cleanly from the plugin; after the cut the head returns to the top middle, Load/Unload flashes,
+and pressing it releases the mat. Still unsupported: holes, several shapes in one job, paths over 400 records.

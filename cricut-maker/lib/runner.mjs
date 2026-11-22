@@ -47,7 +47,17 @@ export async function awaitGo(session, { log = () => {}, timeoutMs = 120000 } = 
   throw new Error('timed out waiting for the Go button');
 }
 
-export async function runJob(session, verts, { dry = false, log = () => {}, bounds, requireGo = true } = {}) {
+/** Restore the button lights the way Design Space leaves them at the end of a job (68 ff, 78 46 00 f0). No motion. */
+export async function restoreLights(session, log = () => {}) {
+  for (const c of ['68 ff', '78 46 00 f0']) { try { log(c, hx(await session.job(Buffer.from(c.replaceAll(' ', ''), 'hex')))); } catch (e) { log('lights', e.message); } }
+}
+
+export async function runJob(session, verts, opts = {}) {
+  try { return await runJobInner(session, verts, opts); }
+  finally { if (session.armed) await restoreLights(session, opts.log); }
+}
+
+async function runJobInner(session, verts, { dry = false, log = () => {}, bounds, requireGo = true, acceptPressureAck = false } = {}) {
   const { recs, approach } = planJob(verts, bounds);
   const st = await readStatus(session);
   log('status', { s60: hx(st.s60), s73: hx(st.s73) });
@@ -69,7 +79,7 @@ export async function runJob(session, verts, { dry = false, log = () => {}, boun
   const ack31 = await send('31', JOB.pressure31);
   if (!ack31.equals(JOB.pressureAck)) {
     log('WARNING', `pressure table ack ${hx(ack31)} differs from Design Space's ${hx(JOB.pressureAck)}`);
-    if (!dry) throw new Error('pressure table was not acknowledged like Design Space; refusing to cut');
+    if (!dry && !acceptPressureAck) throw new Error('pressure table was not acknowledged like Design Space; refusing to cut (use --accept-pressure-ack if you have checked the Smart Set dial and blade)');
   }
   await send('37', JOB.cfg37);
   await send('3e', JOB.cfg3e);

@@ -77,7 +77,7 @@ export class CricutSession {
     note('cf', { reply: cf.toString('hex') });
     for (const op of [[0x12, 0, 0, 0], [0x77], [0x03], [0x60, 0, 0, 0]]) note(`op ${op[0].toString(16)}`, { reply: (await this.plain(Buffer.from(op))).toString('hex') });
     note('serial', { serial: await this.readSerial() });
-    for (const op of [[0xb9], [0x0a], [0xa4], [0x60, 0, 0, 0]]) note(`op ${op[0].toString(16)}`, { reply: (await this.plain(Buffer.from(op))).toString('hex') });
+    for (const op of [[0xb9], [0xa0, 0, 0xa3], [0xa0, 0, 0x9b], [0xa0, 0, 0x11], [0x0a], [0xa4], [0x60, 0, 0, 0], [0xa0, 0, 0x65], [0xa0, 0, 0x66]]) note(`op ${Buffer.from(op).toString('hex')}`, { reply: (await this.plain(Buffer.from(op))).toString('hex') });
 
     const K = wrappingKeyFor(this.serial, wrappingKeyHex);
     const resp = await this.plain(buildC7());

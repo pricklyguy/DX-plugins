@@ -108,6 +108,7 @@ export default async function activate(api) {
           else if (text.startsWith('approach')) job.state = 'approach';
           else if (text.startsWith('path')) job.state = 'cutting';
           else if (text.startsWith('cut finished')) job.state = 'finishing';
+          else if (text.startsWith('unload')) job.state = 'unloading';
         }
       };
       await runJob(session, plan.verts, { log: push, abort: () => job.cancel });

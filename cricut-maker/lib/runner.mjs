@@ -74,7 +74,7 @@ export async function runJob(session, verts, opts = {}) {
   finally { if (session.armed) await restoreLights(session, opts.log); }
 }
 
-async function runJobInner(session, verts, { dry = false, log = () => {}, bounds, requireGo = true, acceptPressureAck = false, abort = () => false } = {}) {
+async function runJobInner(session, verts, { dry = false, log = () => {}, bounds, requireGo = true, acceptPressureAck = false, abort = () => false, unloadWaitMs = 120000 } = {}) {
   const { recs, approach } = planJob(verts, bounds);
   let st = await readStatus(session);
   for (let i = 0; i < 80 && st.busy; i++) { if (i === 0) log('phase', 'machine busy, waiting up to 20 s for idle'); await sleep(250); st = await readStatus(session); }
@@ -136,5 +136,18 @@ async function runJobInner(session, verts, { dry = false, log = () => {}, bounds
   await send('21', Buffer.from([0x21, 0, 0, 0]));
   await send('43 footer', JOB.footer43);
   await send('22', Buffer.from([0x22, 0, 0, 0]));
+  // Design Space stays connected while the head returns to the top middle (status busy ~1 s), then flashes Load/Unload (78 46 24 f0)
+  log('phase', 'head returning home');
+  await sleep(400);
+  await settle(session, { log, label: ' (head home)', timeoutMs: 30000 });
+  await send('78 46 24 f0', Buffer.from([0x78, 0x46, 0x24, 0xf0]));
+  log('phase', 'unload: press the flashing Load/Unload button to release the mat');
+  const t1 = Date.now();
+  while (Date.now() - t1 < unloadWaitMs) {  // wait for the button press (or the mat leaving), acknowledge it, then the lights are restored by runJob
+    await sleep(150);
+    const s = await readStatus(session);
+    if (s.s60[2] & 0x10) { log('button event', { s60: hx(s.s60) }); log('71 0f', hx(await session.job(Buffer.from([0x71, 0x0f])))); break; }
+    if (!s.matLoaded) break;
+  }
   return { dry: false, records: recs.length };
 }

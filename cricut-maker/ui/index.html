@@ -91,7 +91,7 @@
   }
 
   const BIG = { starting: 'Starting…', connecting: 'Connecting to the machine…', 'waiting-go': '👉 Press the flashing GO button on the machine', preparing: 'Machine is preparing (calibration move)…',
-    approach: 'Moving to the start…', cutting: '✂ Cutting — use Pause / power to stop', finishing: 'Finishing…', done: 'Done. Press Load/Unload to release the mat.', error: 'Stopped with an error', cancelled: 'Cancelled before cutting' };
+    approach: 'Moving to the start…', cutting: '✂ Cutting — use Pause / power to stop', finishing: 'Finishing… head returning home', unloading: '✔ Cut complete. Press the flashing Load/Unload button to release the mat', done: 'Done. Press Load/Unload to release the mat.', error: 'Stopped with an error', cancelled: 'Cancelled before cutting' };
   async function poll() {
     try {
       const j = await call('job');

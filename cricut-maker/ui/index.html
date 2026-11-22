@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cricut Maker</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 16px; background: #1b1b1f; color: #e6e6e6; }
+  button { padding: 6px 12px; margin-right: 8px; }
+  pre { background: #111; padding: 10px; border-radius: 6px; overflow: auto; max-height: 50vh; }
+  .note { color: #e0b050; }
+</style></head>
+<body>
+  <h2>Cricut Maker (direct USB)</h2>
+  <p class="note">Read-only: connects and reads status. No motion or cutting yet. Close Cricut Design Space first.</p>
+  <button id="connect">Connect &amp; handshake</button>
+  <button id="poll" disabled>Read status (0x73)</button>
+  <button id="disc" disabled>Disconnect</button>
+  <button id="close">Close</button>
+  <pre id="out">Not connected.</pre>
+<script>
+  const base = '/api/plugins/cricut-maker/x/';
+  const out = document.getElementById('out');
+  const show = (v) => { out.textContent = typeof v === 'string' ? v : JSON.stringify(v, null, 2); };
+  const call = async (p, body) => (await fetch(base + p, body ? { method: 'POST', body: JSON.stringify(body) } : {})).json();
+  const setState = (on) => { poll.disabled = disc.disabled = !on; };
+  connect.onclick = async () => { show('Connecting...'); const r = await call('connect', {}); show(r); setState(r.ok); };
+  poll.onclick = async () => show(await call('read', { hex: '73' }));
+  disc.onclick = async () => { show(await call('disconnect', {})); setState(false); };
+  document.getElementById('close').onclick = () => parent.postMessage({ type: 'demonx:close' }, location.origin);
+</script></body></html>

@@ -24,7 +24,30 @@ export function planJob(verts, bounds) {
  * @param opts.dry   stop after setup, before the approach move and the path (no blade motion)
  * @param opts.log   (phase, detail) callback
  */
-export async function runJob(session, verts, { dry = false, log = () => {}, bounds } = {}) {
+/**
+ * Mirrors Design Space's button handshake (from 1in_square.pcapng): light the buttons (78 ...), wait for a physical button
+ * event in the 60 status (byte2 bit 0x10), ack it (71 0f), then 78 02 04 00 / 68 ff / 78 01 01 00. NO motion.
+ * Returns the status seen when the button was pressed. Throws on timeout.
+ */
+export async function awaitGo(session, { log = () => {}, timeoutMs = 120000 } = {}) {
+  const H = (s) => Buffer.from(s.replaceAll(' ', ''), 'hex');
+  for (const c of ['78 4f 40 f0', '78 06 20 00', '78 00 00 00', '78 02 08 00']) log(c, hx(await session.job(H(c))));
+  log('phase', 'WAITING: press the flashing Go button on the machine');
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    const s = await readStatus(session);
+    if (s.s60[2] & 0x10) {
+      log('button event', { s60: hx(s.s60), s73: hx(s.s73) });
+      log('71 0f', hx(await session.job(H('71 0f'))));
+      for (const c of ['78 02 04 00', '68 ff', '78 01 01 00']) log(c, hx(await session.job(H(c))));
+      return s;
+    }
+    await sleep(120);
+  }
+  throw new Error('timed out waiting for the Go button');
+}
+
+export async function runJob(session, verts, { dry = false, log = () => {}, bounds, requireGo = true } = {}) {
   const { recs, approach } = planJob(verts, bounds);
   const st = await readStatus(session);
   log('status', { s60: hx(st.s60), s73: hx(st.s73) });
@@ -32,6 +55,8 @@ export async function runJob(session, verts, { dry = false, log = () => {}, boun
   if (st.busy) throw new Error('machine reports busy');
 
   const send = async (name, payload, timeoutMs) => { const r = await session.job(payload, { timeoutMs }); log(name, hx(r)); return r; };
+
+  if (requireGo) await awaitGo(session, { log });
 
   log('phase', 'prelude (machine will make a ~7 s preparation move)');
   await send('b9', Buffer.from([0xb9]));
@@ -41,7 +66,11 @@ export async function runJob(session, verts, { dry = false, log = () => {}, boun
   log('phase', 'setup');
   await send('22', Buffer.from([0x22, 0, 0, 0]));
   await send('30', JOB.config30);
-  await send('31', JOB.pressure31);
+  const ack31 = await send('31', JOB.pressure31);
+  if (!ack31.equals(JOB.pressureAck)) {
+    log('WARNING', `pressure table ack ${hx(ack31)} differs from Design Space's ${hx(JOB.pressureAck)}`);
+    if (!dry) throw new Error('pressure table was not acknowledged like Design Space; refusing to cut');
+  }
   await send('37', JOB.cfg37);
   await send('3e', JOB.cfg3e);
   for (const c of JOB.calib) await send('a1', c);

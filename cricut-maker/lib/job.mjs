@@ -74,8 +74,9 @@ export const JOB = {
   cfg37: H('37 02 00 00 00 00 00 00 00 00 00 00 00 00'),
   cfg3e: H('3e 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00'),
   calib: [H('a1 00 5d 00 00 27 10'), H('a1 00 5f 00 01 24 f8'), H('a1 00 82 00 00 27 10'), H('a1 00 84 00 01 24 f8')],
+  pressureAck: H('00 31 05 01 ff'),
   footer43: H('43 02 00 00 80 40 00 00 00 00 02 00 00 80 40 00 00 00 00'),
 };
 
 /** The exact job opcodes the runner may send. Everything else stays blocked even when armed. */
-export const JOB_OPS = new Set([0x22, 0x21, 0x30, 0x31, 0x37, 0x3e, 0xa1, 0x3f, 0x76, 0x43, 0xb9, 0xf0, 0xea]);
+export const JOB_OPS = new Set([0x22, 0x21, 0x30, 0x31, 0x37, 0x3e, 0xa1, 0x3f, 0x76, 0x43, 0xb9, 0xf0, 0xea, 0x78, 0x68, 0x71]); // 78/68/71 = button-LED and event-ack commands (no motion)

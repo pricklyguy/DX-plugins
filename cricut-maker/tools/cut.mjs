@@ -31,7 +31,7 @@ try {
   console.log('handshake ok, serial', s.serial);
   if (!dry) { for (let i = 10; i > 0; i--) { console.log(`cutting starts in ${i} s ... (Ctrl+C now to cancel; once cutting starts only the machine's buttons stop it)`); await new Promise((r) => setTimeout(r, 1000)); } }
   s.arm('I-AM-AT-THE-MACHINE');
-  const r = await runJob(s, verts, { dry, log: (k, v) => console.log(' ', k, typeof v === 'string' ? v : JSON.stringify(v)) });
+  const r = await runJob(s, verts, { dry, requireGo: !a.includes('--skip-go'), log: (k, v) => console.log(' ', k, typeof v === 'string' ? v : JSON.stringify(v)) });
   console.log('DONE', JSON.stringify(r));
 } catch (e) { console.error('FAILED:', e.message); process.exitCode = 1; }
 finally { s.disarm(); await new Promise((r) => port.close(() => r())); }

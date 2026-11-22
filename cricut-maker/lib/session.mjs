@@ -2,6 +2,7 @@
 // Strictly one command in flight at a time, as Design Space does. READ-ONLY by construction: see isReadOnly().
 import { FrameParser, framePlain, encryptCommand, decryptFrameBody, buildCf, buildC7, deriveSessionKey, serialChunk } from './protocol.mjs';
 import { wrappingKeyFor } from './keys.mjs';
+import { JOB_OPS } from './job.mjs';
 
 export const VID = 0x20d3, PID = 0x0015;
 
@@ -27,19 +28,19 @@ export class CricutSession {
   }
   _deliver(f) { if (this.waiter) { const w = this.waiter; this.waiter = null; clearTimeout(w.timer); w.resolve(f); } else this.queue.push(f); }
   _fail(err) { if (this.waiter) { const w = this.waiter; this.waiter = null; clearTimeout(w.timer); w.reject(err); } }
-  _next() {
+  _next(timeoutMs = this.timeoutMs) {
     if (this.queue.length) return Promise.resolve(this.queue.shift());
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.waiter = null; reject(new Error('timeout waiting for device reply')); }, this.timeoutMs);
+      const timer = setTimeout(() => { this.waiter = null; reject(new Error('timeout waiting for device reply')); }, timeoutMs);
       this.waiter = { resolve, reject, timer };
     });
   }
   _write(buf) { return new Promise((res, rej) => this.t.write(buf, (e) => (e ? rej(e) : res()))); }
 
-  async _rawExchange(frameBytes) {
+  async _rawExchange(frameBytes, timeoutMs) {
     this.queue.length = 0; // drop stale unsolicited frames
     await this._write(frameBytes);
-    return this._next();
+    return this._next(timeoutMs);
   }
 
   /** Plaintext command (pre-handshake). Returns the reply payload Buffer. */
@@ -59,6 +60,23 @@ export class CricutSession {
     const r = decryptFrameBody(this.sessionKey, f.body);
     if (!r.ok) throw new Error('reply failed checksum (wrong session key?)');
     return r;
+  }
+
+  /**
+   * MOTION-CAPABLE commands (job setup, approach, path, footer). Locked unless armed, and limited to JOB_OPS.
+   * `frame` may be a prebuilt encrypted frame (path message) instead of a payload.
+   */
+  arm(phrase) { if (phrase !== 'I-AM-AT-THE-MACHINE') throw new Error('not armed'); this.armed = true; }
+  disarm() { this.armed = false; }
+  async job(payload, { timeoutMs = 5000, frame } = {}) {
+    if (!this.armed) throw new Error('motion commands are locked: session not armed');
+    if (!this.sessionKey) throw new Error('no session key');
+    if (!JOB_OPS.has(payload[0])) throw new Error(`opcode 0x${payload[0].toString(16)} is not an allowed job command`);
+    const f = await this._rawExchange(frame ?? encryptCommand(this.sessionKey, payload), timeoutMs);
+    if (!f.encrypted) throw new Error(`device replied in plaintext: ${f.body.toString('hex')}`);
+    const r = decryptFrameBody(this.sessionKey, f.body);
+    if (!r.ok) throw new Error('reply failed checksum');
+    return r.payload;
   }
 
   async readSerial() {

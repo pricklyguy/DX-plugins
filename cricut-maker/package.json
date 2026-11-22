@@ -3,6 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test test/protocol.test.mjs test/session.test.mjs" },
+  "scripts": { "test": "node --test test/protocol.test.mjs test/session.test.mjs test/job.test.mjs" },
   "devDependencies": { "serialport": "^12.0.0" }
 }

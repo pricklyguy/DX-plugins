@@ -1,7 +1,7 @@
 {
   "id": "cricut-maker",
   "name": "Cricut Maker (direct USB)",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Talks to a Cricut Maker over USB without Design Space. Reads status and cuts one closed shape from the open page. No software stop once a cut starts.",
   "author": "pricklyguy",
   "homepage": "https://github.com/pricklyguy/DX-plugins",

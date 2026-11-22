@@ -42,8 +42,13 @@ def main(path, khex):
     for ts, dr, enc, b in ev:
         line = '%8.2f %s ' % (ts - t0, dr)
         if not enc:
-            if dr == 'D>H' and len(b) == 48 and seen_c7 and key is None:
-                pt = AES.new(K, AES.MODE_ECB).decrypt(b); key = pt[pt[0]:pt[0]+32]; line += 'c7 reply -> session key ' + key.hex()
+            if dr == 'D>H' and len(b) == 48 and seen_c7:
+                # Design Space retries c7 until the device answers sanely; failed tries give an offset > 16. Keep the latest valid one.
+                seen_c7 = False
+                pt = AES.new(K, AES.MODE_ECB).decrypt(b)
+                if pt[0] + 32 <= 48:
+                    key = pt[pt[0]:pt[0]+32]; line += 'c7 reply -> session key ' + key.hex()
+                else: line += 'c7 reply REJECTED (offset %d) plain ' % pt[0] + b.hex()
             else:
                 if dr == 'H>D' and b[:1] == b'\xc7': seen_c7 = True
                 line += 'plain ' + b.hex()

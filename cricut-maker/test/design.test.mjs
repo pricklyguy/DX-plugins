@@ -37,5 +37,7 @@ test('shapes past the cutting area or too many points are refused by the plan', 
   const big = mk([[[0, 0], [400, 0], [400, 100], [0, 100]]]);
   assert.throws(() => planJob(designToMatVerts(big, pickShape(big))), /outside/);
   const circle = mk([Array.from({ length: 64 }, (_, i) => [50 + 20 * Math.cos((i * 2 * Math.PI) / 64), 100 + 20 * Math.sin((i * 2 * Math.PI) / 64)])]);
-  assert.throws(() => planJob(designToMatVerts(circle, pickShape(circle))), /multi-message|records/);
+  assert.doesNotThrow(() => planJob(designToMatVerts(circle, pickShape(circle)))); // circles are supported now (chunked path)
+  const huge = mk([Array.from({ length: 3000 }, (_, i) => [100 + 90 * Math.cos((i * 2 * Math.PI) / 3000), 100 + 90 * Math.sin((i * 2 * Math.PI) / 3000)])]);
+  assert.ok(planJob(designToMatVerts(huge, pickShape(huge))).recs.length < 400); // 3000 polyline points are thinned to a few hundred path records
 });

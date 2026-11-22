@@ -1,7 +1,7 @@
 // Cut runner: replays Design Space's job sequence with our own path. MOTION. The caller must arm the session first.
 // Sequence (from 1in_square.pcapng):  b9, f0 08 (~7 s), ea | 22, 30, 31, 37, 3e, a1 x4, 3f, 21, 22 | 76 approach, 21, 43 path |
 // poll 60/73 until idle | 22, 21, 43 footer, 22.   There is NO known abort command: once the path is sent the machine finishes it.
-import { JOB, polygonRecords, pathPlaintext, encryptPath, approachPayload, checkBounds } from './job.mjs';
+import { JOB, pathRecords, pathChunks, encryptPath, approachFromRecs, checkBounds } from './job.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hx = (b) => b.toString('hex');
@@ -15,9 +15,9 @@ export async function readStatus(session) {
 /** Validate a job without touching the machine. Returns what would be sent. */
 export function planJob(verts, bounds) {
   checkBounds(verts, bounds);
-  const recs = polygonRecords(verts);
-  pathPlaintext(recs); // throws if too long
-  return { recs, approach: approachPayload(verts) };
+  const recs = pathRecords(verts);
+  const messages = pathChunks(recs).length; // throws if too long
+  return { recs, messages, approach: approachFromRecs(recs) };
 }
 
 /**
@@ -113,9 +113,13 @@ async function runJobInner(session, verts, { dry = false, log = () => {}, bounds
   await send('76', approach, 20000);
   await send('21', Buffer.from([0x21, 0, 0, 0]));
 
-  log('phase', `path: ${recs.length} records; machine starts cutting when it receives this`);
-  const reply = await session.job(Buffer.from([0x43]), { timeoutMs: 8000, frame: encryptPath(session.sessionKey, recs) });
-  log('43 path', hx(reply));
+  const frames = encryptPath(session.sessionKey, recs);
+  log('phase', `path: ${recs.length} records in ${frames.length} message(s); machine starts cutting when it receives this`);
+  for (let i = 0; i < frames.length; i++) {  // Design Space sends the chunks back to back, each acknowledged with 00 43 ..
+    const reply = await session.job(Buffer.from([0x43]), { timeoutMs: 8000, frame: frames[i] });
+    log(`43 path ${i + 1}/${frames.length}`, hx(reply));
+    if (reply[0] !== 0x00 || reply[1] !== 0x43) throw new Error(`path message ${i + 1}/${frames.length} was not acknowledged (${hx(reply)}); stopping before sending the rest`);
+  }
 
   // follow progress until the machine reports idle again
   let idle = 0, sawBusy = false;

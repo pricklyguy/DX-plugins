@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { polygonRecords, pathPlaintext, approachPayload, checkBounds, JOB } from '../lib/job.mjs';
+import { polygonRecords, pathRecords, pathPlaintext, pathChunks, approachPayload, approachFromRecs, checkBounds, JOB } from '../lib/job.mjs';
 import { checksum8 } from '../lib/protocol.mjs';
 
 const V = JSON.parse(fs.readFileSync(new URL('./square-vectors.json', import.meta.url), 'utf8'));
@@ -44,7 +44,55 @@ test('constants: pressure table is 46 bytes, calibration writes unchanged', () =
 });
 
 test('oversize path and out-of-bounds vertices are refused', () => {
-  assert.throws(() => pathPlaintext(new Array(60).fill([1, 1, 0])), /multi-message/);
+  assert.throws(() => pathPlaintext(new Array(60).fill([1, 1, 0])), /at most 56/);
+  assert.throws(() => pathChunks(new Array(401).fill([1, 1, 0])), /limit is 400/);
   assert.throws(() => checkBounds([[0.1, 0.5]]), /outside/);
   assert.throws(() => checkBounds([[5, 12.5]]), /outside/);
+});
+
+// ---- circle (Design Space 1.5in circle at mat (1,1), 269 records in 5 messages) ----
+const C = JSON.parse(fs.readFileSync(new URL('./circle-vectors.json', import.meta.url), 'utf8'));
+const capturedRecs = () => C.circleMessages.flatMap((m) => {
+  const pt = Buffer.from(m, 'hex'), n = (pt.readUInt16BE(0) - 1) / 9;
+  return Array.from({ length: n }, (_, i) => [pt.readFloatLE(4 + i * 9), pt.readFloatLE(8 + i * 9), pt[12 + i * 9]]);
+});
+
+test('circle capture: chunking reproduces the 5 Design Space messages byte for byte', () => {
+  const recs = capturedRecs();
+  assert.equal(recs.length, 269);
+  const chunks = pathChunks(recs);
+  assert.equal(chunks.length, 5);
+  chunks.forEach((c, i) => assert.equal(c.toString('hex'), C.circleMessages[i], `message ${i + 1}`));
+  assert.deepEqual(chunks.map((c) => c.subarray(2, 4).toString('hex')), ['4302', '4300', '4300', '4300', '4300']);
+});
+
+test('circle capture: approach vector from the records matches the captured 0x76', () => {
+  const a = approachFromRecs(capturedRecs()), cap = Buffer.from('76b0feff3d266c4f3a', 'hex'); // low float bits differ (DS used the exact tangent)
+  assert.ok(Math.abs(a.readFloatLE(1) - cap.readFloatLE(1)) < 1e-5 && Math.abs(a.readFloatLE(5) - cap.readFloatLE(5)) < 2e-5);
+});
+
+const circle = (cx, cy, r, n) => Array.from({ length: n }, (_, k) => { const a = -Math.PI / 2 + (k * 2 * Math.PI) / n; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; });
+
+test('circle from a dense polyline: smooth points, no swivel arcs, on the circle, full sweep + overcut', () => {
+  const recs = pathRecords(circle(1, 1, 0.75, 720));
+  assert.ok(recs.length > 60 && recs.length < 270, `records ${recs.length}`);
+  for (const [x, y] of recs) assert.ok(Math.abs(Math.hypot(x - 1, y - 1) - 0.75) < 0.0012, 'on the circle');
+  assert.deepEqual(recs.slice(0, 6).map((r) => r.map((v) => +v.toFixed(3))), new Array(6).fill([1.016, 0.25, 0]));
+  assert.equal(recs.filter((r) => r[2] === 2).length, 1);
+  assert.deepEqual(recs.at(-1).slice(0, 2), recs.at(-2).slice(0, 2));
+  // angular sweep covers the full 360 degrees and then a bit more (overcut)
+  const ang = recs.slice(5).map(([x, y]) => Math.atan2(y - 1, x - 1) * 180 / Math.PI);
+  let sweep = 0; for (let i = 1; i < ang.length; i++) sweep += ((ang[i] - ang[i - 1] + 540) % 360) - 180;
+  assert.ok(sweep > 360 && sweep < 366, `sweep ${sweep}`);
+  const gap = recs.slice(6, -2).reduce((m, r, i, a) => (i ? Math.max(m, Math.hypot(r[0] - a[i - 1][0], r[1] - a[i - 1][1])) : m), 0);
+  assert.ok(gap * 25.4 < 1.6, `largest step ${gap * 25.4} mm`);
+  assert.ok(pathChunks(recs).length >= 2);
+});
+
+test('a rounded rectangle keeps its 90 degree corners as swivel arcs and its curves as plain points', () => {
+  const pts = [];
+  const corner = (cx, cy, a0) => { for (let k = 0; k <= 30; k++) { const a = ((a0 + (90 * k) / 30) * Math.PI) / 180; pts.push([cx + 0.25 * Math.cos(a), cy + 0.25 * Math.sin(a)]); } };
+  corner(2.75, 2.25, -90); corner(2.75, 1.25, 0); corner(1.25, 1.25, 90); corner(1.25, 2.25, 180); // not a sensible winding, just smooth curves + 4 straight joins
+  const recs = pathRecords(pts.filter((p, i) => i === 0 || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 1e-4));
+  assert.ok(recs.length < 200);
 });

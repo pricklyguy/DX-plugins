@@ -1,21 +1,64 @@
-// Cut-job building for the Cricut Maker, reverse-engineered from two Design Space captures (2in hexagon, 1in square).
+// Cut-job building for the Cricut Maker, reverse-engineered from Design Space captures (2in hexagon, 1in square, 1.5in circle).
 // Offline and pure: nothing here talks to the machine. All coordinates are MAT inches (design position + 0.25in margin).
 import { BLOCK, checksum8, frameEncrypted, aesEcbEncrypt } from './protocol.mjs';
 
 const MM = 1 / 25.4;
-export const CORNER_R = 0.4 * MM;     // blade swivel arc radius: 0.4 mm (matches both captures)
-export const OVERCUT = 0.8 * MM;      // overcut past the start vertex: 0.8 mm
-export const ARC_STEP_DEG = 15;       // corner arcs sweep in 15 degree steps
-export const MAX_RECORDS = 50;        // one 0x43 message only; multi-message paths are NOT mapped yet
+export const CORNER_R = 0.4 * MM;        // blade swivel arc radius: 0.4 mm (matches all captures)
+export const OVERCUT = 0.8 * MM;         // overcut past a CORNER start vertex: 0.8 mm along the first edge
+export const SMOOTH_OVERCUT = 1.05 * MM; // overcut past a SMOOTH start vertex (circle capture: 1.05 mm along the curve)
+export const ARC_STEP_DEG = 15;          // corner arcs sweep in 15 degree steps
+export const CORNER_DEG = 12;            // a turn sharper than this is a corner (swivel arc); gentler turns are plain curve points
+export const CURVE_TOL_MM = 0.01;        // max chord error when thinning dense curve points (0.01 mm is 10x finer than the blade; Design Space used ~0.0016 mm)
+export const CHUNK_RECORDS = 56;         // records per 0x43 message: 56 fills one 512-byte frame exactly, as Design Space does
+export const MAX_RECORDS = 400;          // whole path; only 269 records (1.5in circle, 5 messages) are verified on the machine so far
 
 const f32 = (v) => { const b = Buffer.alloc(4); b.writeFloatLE(v, 0); return b; };
+const turnDeg = (din, dout) => Math.abs(Math.atan2(din[0] * dout[1] - din[1] * dout[0], din[0] * dout[0] + din[1] * dout[1])) * 180 / Math.PI;
 
-/** Closed polygon (array of [x,y] mat-inch vertices, no repeated end vertex) -> path records [x,y,tag]. */
-export function polygonRecords(verts) {
-  const n = verts.length;
-  if (n < 3) throw new Error('need at least 3 vertices');
-  const dir = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); if (l < 1e-6) throw new Error('zero-length edge'); return [dx / l, dy / l]; };
-  const d = verts.map((v, i) => dir(v, verts[(i + 1) % n]));            // d[i] = direction of edge i -> i+1
+/** distance from p to segment a-b */
+function segDist(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+  const t = l2 < 1e-18 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
+  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+}
+
+/** Douglas-Peucker over cyclic indices i0..i1 (i1 may exceed n to wrap); returns the kept indices in order, ends included. */
+function dp(pts, i0, i1, tol) {
+  const n = pts.length, at = (i) => pts[i % n];
+  const keep = new Set([i0, i1]); const stack = [[i0, i1]];
+  while (stack.length) {
+    const [a, b] = stack.pop(); let worst = -1, wd = tol;
+    for (let i = a + 1; i < b; i++) { const d = segDist(at(i), at(a), at(b)); if (d > wd) { wd = d; worst = i; } }
+    if (worst >= 0) { keep.add(worst); stack.push([a, worst], [worst, b]); }
+  }
+  return [...keep].sort((x, y) => x - y);
+}
+
+/** Closed ring (mat inches) -> { pts, corner[] }: dense curve points thinned to tolMm, corners kept exactly. */
+export function simplifyRing(verts, tolMm = CURVE_TOL_MM) {
+  const n = verts.length, tol = tolMm * MM;
+  const d = verts.map((a, i) => { const b = verts[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); if (l < 1e-6) throw new Error('zero-length edge'); return [dx / l, dy / l]; });
+  const isCorner = verts.map((_, i) => turnDeg(d[(i + n - 1) % n], d[i]) > CORNER_DEG);
+  const anchors = [0]; for (let i = 1; i < n; i++) if (isCorner[i]) anchors.push(i);
+  const pts = [], corner = [];
+  anchors.forEach((a, k) => {
+    const b = k + 1 < anchors.length ? anchors[k + 1] : n; // run a..b; b === n wraps to vertex 0
+    for (const idx of dp(verts, a, b, tol).slice(0, -1)) { pts.push(verts[idx % n]); corner.push(idx === a ? isCorner[a] : false); }
+  });
+  return { pts, corner };
+}
+
+/**
+ * Closed outline (array of [x,y] mat-inch vertices, no repeated end vertex) -> path records [x,y,tag].
+ * Corners get blade-swivel arcs (radius 0.4 mm, 15 degree steps) as in the hexagon/square captures; smooth curve points are emitted as they
+ * are, as in the circle capture. The path starts with 6 copies of S0 = V0 + 0.4mm along the first edge and ends with an overcut (tag 2, then tag 0).
+ */
+export function pathRecords(verts, opts = {}) {
+  if (verts.length < 3) throw new Error('need at least 3 vertices');
+  const { pts: sv, corner } = simplifyRing(verts, opts.tolMm);
+  const m = sv.length;
+  if (m < 3) throw new Error('outline collapsed to fewer than 3 points');
+  const d = sv.map((a, i) => { const b = sv[(i + 1) % m], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); if (l < 1e-6) throw new Error('zero-length edge'); return [dx / l, dy / l]; });
   const arc = (V, din, dout) => {
     const a0 = Math.atan2(din[1], din[0]);
     let delta = Math.atan2(dout[1], dout[0]) - a0;
@@ -26,21 +69,37 @@ export function polygonRecords(verts) {
     for (let k = 0; k <= steps; k++) { const a = a0 + (delta * k) / steps; pts.push([V[0] + CORNER_R * Math.cos(a), V[1] + CORNER_R * Math.sin(a)]); }
     return pts;
   };
-  const S0 = [verts[0][0] + CORNER_R * d[0][0], verts[0][1] + CORNER_R * d[0][1]];
+  const S0 = [sv[0][0] + CORNER_R * d[0][0], sv[0][1] + CORNER_R * d[0][1]];
   const recs = [];
   for (let i = 0; i < 6; i++) recs.push([S0[0], S0[1], 0]);
-  for (let i = 1; i < n; i++) for (const p of arc(verts[i], d[i - 1], d[i])) recs.push([p[0], p[1], 0]);
-  for (const p of arc(verts[0], d[n - 1], d[0])) recs.push([p[0], p[1], 0]);
-  const oc = [verts[0][0] + OVERCUT * d[0][0], verts[0][1] + OVERCUT * d[0][1]];
+  for (let i = 1; i < m; i++) {
+    if (corner[i]) for (const p of arc(sv[i], d[i - 1], d[i])) recs.push([p[0], p[1], 0]);
+    else recs.push([sv[i][0], sv[i][1], 0]);
+  }
+  if (corner[0]) for (const p of arc(sv[0], d[m - 1], d[0])) recs.push([p[0], p[1], 0]);
+  else recs.push([S0[0], S0[1], 0]);
+  // overcut: walk the outline from V0 for the overcut length, keeping the smooth points passed on the way
+  const target = corner[0] ? OVERCUT : SMOOTH_OVERCUT;
+  let walked = 0, oc = null;
+  for (let i = 0; i < m && !oc; i++) {
+    const a = sv[i], b = sv[(i + 1) % m], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (walked + l >= target) { const t = (target - walked) / l; oc = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]; }
+    else {
+      walked += l;
+      if (corner[(i + 1) % m]) throw new Error('first edge is too short for the overcut; rotate the shape or enlarge it');
+      if (walked > CORNER_R + 1e-9) recs.push([b[0], b[1], 0]);
+    }
+  }
   recs.push([oc[0], oc[1], 2], [oc[0], oc[1], 0]);
   return recs;
 }
+export const polygonRecords = pathRecords; // original name
 
-/** Bytes of the 0x43 path message body: [len16 BE = 9n+1][43 02][records], zero padded, last byte = sum8. Returns plaintext. */
+/** One 0x43 message plaintext: [len16 BE = 9n+1][43 02 (first) | 43 00 (continuation)][n records], zero padded, last byte = sum8. */
 export function pathPlaintext(recs, opts = {}) {
-  if (recs.length > (opts.maxRecords ?? MAX_RECORDS)) throw new Error(`path has ${recs.length} records; one message holds at most ${MAX_RECORDS} (multi-message paths are not mapped yet)`);
+  if (recs.length > (opts.maxRecords ?? CHUNK_RECORDS)) throw new Error(`one path message holds at most ${CHUNK_RECORDS} records (${recs.length} given); use pathChunks() for longer paths`);
   const body = Buffer.alloc(2 + recs.length * 9);
-  body[0] = 0x43; body[1] = 0x02;
+  body[0] = 0x43; body[1] = opts.first === false ? 0x00 : 0x02;
   recs.forEach(([x, y, tag], i) => { f32(x).copy(body, 2 + i * 9); f32(y).copy(body, 6 + i * 9); body[10 + i * 9] = tag; });
   const n = 2 + body.length;
   const padded = (Math.floor(n / BLOCK) + 1) * BLOCK;
@@ -51,22 +110,38 @@ export function pathPlaintext(recs, opts = {}) {
   return pt;
 }
 
-/** Whole outbound encrypted frame for a path message. */
-export const encryptPath = (sessionKey, recs, opts) => frameEncrypted(aesEcbEncrypt(sessionKey, pathPlaintext(recs, opts)));
+/** Split a whole path into message plaintexts of up to CHUNK_RECORDS records each (first has 43 02, the rest 43 00). */
+export function pathChunks(recs, opts = {}) {
+  const max = opts.maxRecords ?? MAX_RECORDS;
+  if (recs.length > max) throw new Error(`path has ${recs.length} records; the limit is ${max} until longer paths are verified on the machine`);
+  const out = [];
+  for (let i = 0; i < recs.length; i += CHUNK_RECORDS) out.push(pathPlaintext(recs.slice(i, i + CHUNK_RECORDS), { first: i === 0 }));
+  return out;
+}
 
-/** The 0x76 approach vector: two float32 = 0.125in * unit direction of the first edge. */
+/** Outbound encrypted frames, one per path message. */
+export const encryptPath = (sessionKey, recs, opts) => pathChunks(recs, opts).map((pt) => frameEncrypted(aesEcbEncrypt(sessionKey, pt)));
+
+/** The 0x76 approach vector: two float32 = 0.125in * unit direction of the first edge (polygon captures). */
 export function approachPayload(verts) {
   const dx = verts[1][0] - verts[0][0], dy = verts[1][1] - verts[0][1], l = Math.hypot(dx, dy);
   const ux = (0.125 * dx) / l, uy = (0.125 * dy) / l;
   return Buffer.concat([Buffer.from([0x76]), f32(ux), f32(uy === 0 ? -0 : uy)]);
 }
 
-/** Vertices must lie inside the cutting area (mat inches). Default is a conservative 12 x 12 in area with 0.25in margin. */
-export function checkBounds(verts, { minX = 0.25, minY = 0.25, maxX = 11.75, maxY = 11.75 } = {}) {
-  for (const [x, y] of verts) if (!(x >= minX && x <= maxX && y >= minY && y <= maxY)) throw new Error(`vertex (${x.toFixed(3)}, ${y.toFixed(3)}) is outside the allowed ${minX}-${maxX} x ${minY}-${maxY} in area`);
+/** 0x76 from the generated path: direction from the start point to the next distinct point (first edge for polygons, tangent for curves; matches the circle capture). */
+export function approachFromRecs(recs) {
+  const a = recs[0], b = recs.find((r) => Math.hypot(r[0] - a[0], r[1] - a[1]) > 1e-6);
+  const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy), uy = (0.125 * dy) / l;
+  return Buffer.concat([Buffer.from([0x76]), f32((0.125 * dx) / l), f32(uy === 0 ? -0 : uy)]);
 }
 
-// ---- constants replayed verbatim from Design Space (identical in both captures) ----
+/** Vertices must lie inside the cutting area (mat inches). Default is a conservative 12 x 12 in area with 0.25in margin. */
+export function checkBounds(verts, { minX = 0.25, minY = 0.25, maxX = 11.75, maxY = 11.75 } = {}) {
+  for (const [x, y] of verts) if (!(x >= minX - 1e-6 && x <= maxX && y >= minY - 1e-6 && y <= maxY)) throw new Error(`vertex (${x.toFixed(3)}, ${y.toFixed(3)}) is outside the allowed ${minX}-${maxX} x ${minY}-${maxY} in area`);
+}
+
+// ---- constants replayed verbatim from Design Space (identical in all captures) ----
 const H = (s) => Buffer.from(s.replaceAll(' ', ''), 'hex');
 export const JOB = {
   config30: H('30 08 00 00 0d 18 00 00 00 00 00 0c a8'),

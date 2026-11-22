@@ -57,7 +57,7 @@ export default async function activate(api) {
   function planFromDesign(design) {
     const verts = designToMatVerts(design, pickShape(design));
     const plan = planJob(verts);
-    return { verts, records: plan.recs.length };
+    return { verts, records: plan.recs.length, messages: plan.messages };
   }
 
   api.route('POST', 'plan', async (req, res, ctx) => {

@@ -1,6 +1,6 @@
 {
   "name": "cricut-maker",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": { "test": "node --test test/protocol.test.mjs test/session.test.mjs test/job.test.mjs test/design.test.mjs" },

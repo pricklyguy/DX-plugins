@@ -77,7 +77,7 @@
     if (r.ok) {
       planOk = true; drawMat(r.verts);
       const xs = r.verts.map((v) => v[0]), ys = r.verts.map((v) => v[1]);
-      $('planInfo').innerHTML = `<span class="ok">Ready:</span> ${r.verts.length} corners, ${r.records} path points. Mat position x ${Math.min(...xs).toFixed(2)}–${Math.max(...xs).toFixed(2)} in, y ${Math.min(...ys).toFixed(2)}–${Math.max(...ys).toFixed(2)} in.`;
+      $('planInfo').innerHTML = `<span class="ok">Ready:</span> ${r.verts.length} outline points, ${r.records} path records in ${r.messages} message(s). Mat position x ${Math.min(...xs).toFixed(2)}–${Math.max(...xs).toFixed(2)} in, y ${Math.min(...ys).toFixed(2)}–${Math.max(...ys).toFixed(2)} in.`;
     } else $('planInfo').innerHTML = `<span class="bad">Cannot cut this yet:</span> ${r.error}`;
     update();
   }

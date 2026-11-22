@@ -26,9 +26,16 @@ Not mapped / not implemented: any motion, cut, or write opcode.
 ## v0.2.0 - cutting (2026-11-22)
 Cut workflow in the plugin window: pick one closed single-outline shape (select it, or keep one on a cut layer), preview it on the mat,
 tick the safety checklist, press **Start cut**, then press the machine's flashing **Go** button. Mat position = design position + 0.25 in
-(verified with calipers: 6.38 mm). Limits: one closed outline without holes, up to ~50 path points (a few straight-edged corners; curves/circles
+(verified with calipers: 6.38 mm). Limits: one closed outline without holes, up to 50 path points in v0.2 (a few straight-edged corners; curves/circles
 are refused), inside a 12 x 12 in area. There is NO software stop once the path is sent: use the machine's Pause button or power switch.
 Command-line equivalents: `node tools/cut.mjs --plan|--dry|--go --square 1`.
 
 After updating the plugin, **restart DemonX**: it keeps the old server modules loaded until then (a stale `session.arm is not a function` error is the symptom).
-Circles/curves are refused for now: one path message holds ~50 points and multi-message paths are not mapped (needs a Design Space circle capture).
+
+## v0.3.0 - circles and curves (2026-11-22)
+Decoded from a Design Space 1.5 in circle capture (`test/circle-vectors.json`): a long path is split into messages of up to 56 records
+(`43 02` first, `43 00` continuations), sent back to back, each acknowledged by the machine (`00 43 ..`). Smooth curve points are sent as plain points
+(~0.25-0.5 mm apart in Design Space); only real corners (turn > 12 deg) get the 0.4 mm blade-swivel arcs. Dense polylines from DemonX are thinned to a
+0.01 mm chord tolerance, and the overcut past the start is 1.05 mm along the curve (0.8 mm along the first edge for corner starts).
+Limit: one closed outline, no holes, at most 400 path records (only a 269-record circle is verified on the machine so far; the first
+long cut should be supervised). `node tools/cut.mjs --plan|--dry|--go --circle 1.5`.

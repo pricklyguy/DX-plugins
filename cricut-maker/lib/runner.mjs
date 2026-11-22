@@ -31,7 +31,8 @@ export function planJob(verts, bounds) {
  */
 export async function awaitGo(session, { log = () => {}, timeoutMs = 120000 } = {}) {
   const H = (s) => Buffer.from(s.replaceAll(' ', ''), 'hex');
-  for (const c of ['78 4f 40 f0', '78 06 20 00', '78 00 00 00', '78 02 08 00']) log(c, hx(await session.job(H(c))));
+  for (const c of ['78 00 00 00', '78 02 08 00'])  // Go flashing only: the mat is already loaded, so no Load prompt
+    log(c, hx(await session.job(H(c))));
   log('phase', 'WAITING: press the flashing Go button on the machine');
   const t0 = Date.now();
   while (Date.now() - t0 < timeoutMs) {
@@ -47,9 +48,9 @@ export async function awaitGo(session, { log = () => {}, timeoutMs = 120000 } = 
   throw new Error('timed out waiting for the Go button');
 }
 
-/** Restore the button lights the way Design Space leaves them at the end of a job (68 ff, 78 46 00 f0). No motion. */
+/** Restore the button lights the way Design Space leaves them at the end of a job (78 02 00 00 clears Pause/Go, 68 ff, 78 46 00 f0). No motion. */
 export async function restoreLights(session, log = () => {}) {
-  for (const c of ['68 ff', '78 46 00 f0']) { try { log(c, hx(await session.job(Buffer.from(c.replaceAll(' ', ''), 'hex')))); } catch (e) { log('lights', e.message); } }
+  for (const c of ['78 02 00 00', '68 ff', '78 46 00 f0']) { try { log(c, hx(await session.job(Buffer.from(c.replaceAll(' ', ''), 'hex')))); } catch (e) { log('lights', e.message); } }
 }
 
 /** Wait until the 60 status reports not-busy (Design Space sends 30 only once status returns to idle). */

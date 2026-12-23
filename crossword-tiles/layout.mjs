@@ -1,0 +1,367 @@
+import { shapeOutline, boxInside } from './shapes.mjs';
+
+const MAX_GRID = 100, TRIES = 150;
+/** An error that smaller tiles would solve. */
+const tooBig = (message) => Object.assign(new Error(message), { tooBig: true });
+
+/** One name per line or comma. Spaces, hyphens, apostrophes and accents are dropped, so "Mary Jane" becomes MARYJANE. */
+export function namesFromText(text) {
+  const names = [];
+  for (const line of text.split(/\r?\n|,/).map((part) => part.trim()).filter(Boolean)) {
+    const name = line.normalize('NFD').replace(/[\u0300-\u036f\s.'’‘-]/g, '').toUpperCase();
+    if (!/^[A-Z]{2,18}$/.test(name)) throw new Error(`"${line}" does not work. Use 2 to 18 letters (A–Z) per name.`);
+    names.push(name);
+  }
+  if (!names.length || names.length > 30) throw new Error('Enter 1 to 30 names.');
+  return names;
+}
+
+/** `shape` is a shape's id, or the rings of an outline in mm that fills the board. */
+export function settingsFromValues(width, height, tile, gap, shape = 'rectangle') {
+  const values = [width, height, tile, gap];
+  if (values.some((value) => String(value).trim() === '')) throw new Error('Fill in the board, tile, and gap sizes.');
+  [width, height, tile, gap] = values.map(Number);
+  if (![width, height, tile, gap].every(Number.isFinite)) throw new Error('Check the board, tile, and gap sizes.');
+  if (width < 20 || width > 3000 || height < 20 || height > 3000) throw new Error('The board must be 20 to 3000 mm on each side.');
+  if (tile < 5 || tile > 100) throw new Error('Tiles must be 5 to 100 mm.');
+  if (gap < 0 || gap > 30) throw new Error('The gap must be 0 to 30 mm.');
+  const count = (side) => Math.min(MAX_GRID, Math.floor((side + gap) / (tile + gap) + 1e-9));
+  const cols = count(width), rows = count(height);
+  if (cols < 2 || rows < 2) throw tooBig('Choose sizes that fit at least 2 tiles each way.');
+  const inset = (side, n) => (side - (n * tile + (n - 1) * gap)) / 2;
+  const insetX = inset(width, cols), insetY = inset(height, rows);
+  const outline = Array.isArray(shape) ? shape : shapeOutline(shape, width, height);
+  let mask = null;
+  if (shape !== 'rectangle') {
+    // Keep tiles off the outline, so its cut never runs along a tile.
+    const margin = Math.max(gap, 1);
+    mask = Array.from({ length: cols * rows }, (_, i) => {
+      const x = insetX + (i % cols) * (tile + gap), y = height - insetY - tile - Math.floor(i / cols) * (tile + gap);
+      return boxInside(outline, x - margin, y - margin, x + tile + margin, y + tile + margin);
+    });
+    if (!mask.includes(true)) throw tooBig('No tiles fit inside this shape. Use smaller tiles.');
+  }
+  return { width, height, tile, gap, cols, rows, insetX, insetY, outline, mask };
+}
+
+/** Whether a tile can go in this place on the board. */
+export function isOpen({ cols, rows, mask }, x, y) {
+  return x >= 0 && y >= 0 && x < cols && y < rows && (!mask || mask[y * cols + x]);
+}
+const wordFits = (word, settings) => wordCells(word).every(({ x, y }) => isOpen(settings, x, y));
+
+export function wordCells(word) {
+  return [...word.text].map((letter, i) => ({ x: word.x + (word.dir === 'across' ? i : 0), y: word.y + (word.dir === 'down' ? i : 0), letter }));
+}
+
+export function inspect(words, settings) {
+  const cells = new Map();
+  let conflicts = 0, outside = 0;
+  for (const word of words) for (const cell of wordCells(word)) {
+    if (!isOpen(settings, cell.x, cell.y)) { outside++; continue; }
+    const key = `${cell.x},${cell.y}`, found = cells.get(key);
+    if (!found) cells.set(key, { ...cell, dirs: new Set([word.dir]) });
+    else if (found.letter !== cell.letter || found.dirs.has(word.dir)) conflicts++;
+    else found.dirs.add(word.dir);
+  }
+  return { cells, conflicts, outside };
+}
+
+/** How many separate pieces the words form. Words belong together when they share a tile. */
+export function groupCount(words) {
+  const parent = words.map((_, i) => i), owner = new Map();
+  const root = (i) => { while (parent[i] !== i) i = parent[i]; return i; };
+  words.forEach((word, i) => wordCells(word).forEach(({ x, y }) => {
+    const key = `${x},${y}`;
+    if (owner.has(key)) parent[root(i)] = root(owner.get(key)); else owner.set(key, i);
+  }));
+  return parent.filter((p, i) => p === i).length;
+}
+
+const wordBox = ({ text, x, y, dir }) => ({ x0: x, y0: y, x1: x + (dir === 'across' ? text.length - 1 : 0), y1: y + (dir === 'down' ? text.length - 1 : 0) });
+const joinBoxes = (a, b) => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) });
+const boxArea = (box) => (box.x1 - box.x0 + 1) * (box.y1 - box.y0 + 1);
+
+/** The score of a word in this place (higher is better), or null when it breaks crossword rules or no longer fits the board. */
+function placementScore(word, cells, box, settings) {
+  const all = joinBoxes(box, wordBox(word));
+  // On a plain board the layout can slide, so only its size counts. In a shape every place is final.
+  if (settings.mask ? !wordFits(word, settings) : all.x1 - all.x0 >= settings.cols || all.y1 - all.y0 >= settings.rows) return null;
+  const across = word.dir === 'across', n = word.text.length;
+  const taken = (x, y) => cells.has(`${x},${y}`);
+  if (across ? taken(word.x - 1, word.y) || taken(word.x + n, word.y) : taken(word.x, word.y - 1) || taken(word.x, word.y + n)) return null;
+  let crossings = 0;
+  for (const cell of wordCells(word)) {
+    const found = cells.get(`${cell.x},${cell.y}`);
+    if (found) {
+      if (found.letter !== cell.letter || found.dirs.has(word.dir)) return null;
+      crossings++;
+    // Keep other words one tile away, except where they cross.
+    } else if (across ? taken(cell.x, cell.y - 1) || taken(cell.x, cell.y + 1) : taken(cell.x - 1, cell.y) || taken(cell.x + 1, cell.y)) return null;
+  }
+  return crossings * 1000 - boxArea(all);
+}
+
+function startSpots(word, settings) {
+  const spots = [];
+  for (let y = 0; y < settings.rows; y++) for (let x = 0; x < settings.cols; x++) {
+    const spot = { ...word, x, y };
+    if (wordFits(spot, settings)) spots.push(spot);
+  }
+  return spots;
+}
+
+/** Slide a finished layout as close to the middle of the board or shape as it can go. */
+function centered(words, settings) {
+  const box = words.map(wordBox).reduce(joinBoxes), { cols, rows, mask } = settings;
+  if (!mask) {
+    const dx = Math.floor((cols - (box.x1 - box.x0 + 1)) / 2) - box.x0, dy = Math.floor((rows - (box.y1 - box.y0 + 1)) / 2) - box.y0;
+    return words.map((word) => ({ ...word, x: word.x + dx, y: word.y + dy }));
+  }
+  const open = mask.flatMap((on, i) => on ? [[i % cols, Math.floor(i / cols)]] : []);
+  const middle = [0, 1].map((k) => open.reduce((sum, at) => sum + at[k], 0) / open.length);
+  let best = words, score = Infinity;
+  for (let dy = -box.y0; dy < rows - box.y1; dy++) for (let dx = -box.x0; dx < cols - box.x1; dx++) {
+    const away = Math.hypot((box.x0 + box.x1) / 2 + dx - middle[0], (box.y0 + box.y1) / 2 + dy - middle[1]);
+    if (away >= score) continue;
+    const moved = words.map((word) => ({ ...word, x: word.x + dx, y: word.y + dy }));
+    if (moved.every((word) => wordFits(word, settings))) { best = moved; score = away; }
+  }
+  return best;
+}
+
+/** Place names in this order, always taking one that can cross before starting a separate group. Null when they do not fit. */
+function tryLayout(names, firstDir, settings, random) {
+  const words = [], cells = new Map(), left = [...names];
+  let box = null;
+  const add = (word) => {
+    words.push(word);
+    box = box ? joinBoxes(box, wordBox(word)) : wordBox(word);
+    for (const cell of wordCells(word)) {
+      const key = `${cell.x},${cell.y}`;
+      if (cells.has(key)) cells.get(key).dirs.add(word.dir); else cells.set(key, { ...cell, dirs: new Set([word.dir]) });
+    }
+  };
+  let first = { text: left.shift(), x: 0, y: 0, dir: firstDir };
+  if (settings.mask) {
+    const spots = startSpots(first, settings);
+    if (!spots.length) return null;
+    first = spots[Math.floor(random() * spots.length)];
+  } else if (first.text.length > (firstDir === 'across' ? settings.cols : settings.rows)) return null;
+  add(first);
+  while (left.length) {
+    let best = null, score = -Infinity, index = 0;
+    const consider = (word, i) => {
+      const s = placementScore(word, cells, box, settings);
+      if (s !== null && s > score) { best = word; score = s; index = i; }
+    };
+    for (let i = 0; i < left.length && !best; i++) for (const cell of cells.values()) {
+      if (cell.dirs.size > 1) continue;
+      const dir = cell.dirs.has('across') ? 'down' : 'across';
+      [...left[i]].forEach((letter, at) => {
+        if (letter === cell.letter) consider({ text: left[i], x: cell.x - (dir === 'across' ? at : 0), y: cell.y - (dir === 'down' ? at : 0), dir }, i);
+      });
+    }
+    if (!best) {
+      const n = left[0].length;
+      for (const dir of ['across', 'down']) {
+        for (let y = box.y0 - n - 1; y <= box.y1 + 2; y++) for (let x = box.x0 - n - 1; x <= box.x1 + 2; x++) consider({ text: left[0], x, y, dir }, 0);
+      }
+    }
+    if (!best) return null;
+    left.splice(index, 1);
+    add(best);
+  }
+  return { words, groups: groupCount(words), area: boxArea(box) };
+}
+
+/** Try many orders and keep the layout with the fewest separate groups, then the most compact one. The same seed gives the same layout. */
+export function autoLayout(names, settings, seed = 1, tries = TRIES) {
+  const long = names.find((name) => name.length > Math.max(settings.cols, settings.rows));
+  if (long) throw tooBig(`${long} is longer than the board. Use a bigger board or smaller tiles.`);
+  if (settings.mask && names.some((text) => ['across', 'down'].every((dir) => !startSpots({ text, dir }, settings).length))) throw tooBig('These names do not fit in the shape. Use a bigger board or smaller tiles.');
+  let state = seed * 7919 % 2147483647;
+  const random = () => (state = state * 16807 % 2147483647) / 2147483647;
+  let best = null;
+  const order = [...names];
+  for (let n = 0; n < tries; n++) {
+    if (n) for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    for (const dir of ['across', 'down']) {
+      const found = tryLayout(order, dir, settings, random);
+      if (found && (!best || found.groups < best.groups || (found.groups === best.groups && found.area < best.area))) best = found;
+    }
+  }
+  if (!best) throw tooBig('These names do not fit. Use a bigger board or smaller tiles.');
+  // List the words in the order they were typed.
+  const pool = centered(best.words, settings);
+  return names.map((name) => pool.splice(pool.findIndex((word) => word.text === name), 1)[0]);
+}
+
+/** Loose tiles: every letter gets its own tile. Names fill rows from the top, one empty tile apart, and each row is centered. */
+export function tileRows(names, settings) {
+  const fill = (list) => {
+    const used = new Set(), words = [];
+    for (const text of list) {
+      const spot = startSpots({ text, dir: 'across' }, settings).find(({ x, y }) => {
+        for (let i = -1; i <= text.length; i++) if (used.has(`${x + i},${y}`)) return false;
+        return true;
+      });
+      if (!spot) return null;
+      for (const cell of wordCells(spot)) used.add(`${cell.x},${cell.y}`);
+      words.push(spot);
+    }
+    return words;
+  };
+  const words = fill(names) ?? fill([...names].sort((a, b) => b.length - a.length));
+  if (!words) throw tooBig('These tiles do not fit. Use a bigger board or smaller tiles.');
+  for (const y of new Set(words.map((word) => word.y))) {
+    const row = words.filter((word) => word.y === y), end = Math.max(...row.map((word) => word.x + word.text.length));
+    const open = Array.from({ length: settings.cols }, (_, x) => x).filter((x) => isOpen(settings, x, y));
+    const start = Math.min(...row.map((word) => word.x));
+    for (let dx = Math.floor((open[0] + open[open.length - 1] + 1 - start - end) / 2); dx > 0; dx--) {
+      if (row.every((word) => wordFits({ ...word, x: word.x + dx }, settings))) { for (const word of row) word.x += dx; break; }
+    }
+  }
+  return names.map((name) => words.splice(words.findIndex((word) => word.text === name), 1)[0]);
+}
+
+/** The biggest tile, in half millimeters, that holds every name, joined up if any size can join them. Null when nothing fits. */
+export function biggestTile(names, mode, { width, height, gap, shape }) {
+  let best = null;
+  for (let tile = Math.min(100, Math.floor(Math.max(width, height) / 2)); tile >= 5; tile = Math.min(tile - 0.5, Math.floor(tile * 0.95 * 2) / 2)) {
+    if (best && tile < best.tile / 2) break;
+    let groups = 1;
+    try {
+      const settings = settingsFromValues(width, height, tile, gap, shape);
+      if (mode === 'tiles') tileRows(names, settings); else groups = groupCount(autoLayout(names, settings, 1, names.length > 12 ? 10 : 30));
+    } catch (error) { if (error.tooBig) continue; throw error; }
+    if (!best || groups < best.groups) best = { tile, groups };
+    if (groups === 1) break;
+  }
+  return best?.tile ?? null;
+}
+
+/** Where to put the board on the page, in mm with Y up. `state` is 'ok', 'outside' (hangs off the page) or 'unknown' (no page limits). */
+export function placeOnPage(words, settings, design, boardOutline = false) {
+  const { width, height, tile, gap, insetX, insetY, outline } = settings;
+  const cells = [...inspect(words, settings).cells.values()];
+  const ox = outline.flat().map(([x]) => x), oy = outline.flat().map(([, y]) => y);
+  let box = { minX: Math.min(...ox), minY: Math.min(...oy), maxX: Math.max(...ox), maxY: Math.max(...oy) };
+  if (!boardOutline && cells.length) {
+    const xs = cells.map((c) => insetX + c.x * (tile + gap)), ys = cells.map((c) => height - insetY - tile - c.y * (tile + gap));
+    box = { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs) + tile, maxY: Math.max(...ys) + tile };
+  }
+  const page = design?.page, limited = page && (page.kind === 'laser' || page.kind === 'canvas');
+  let used = design?.bounds ?? null;
+  if (used && design.yAxis === 'down') used = { ...used, minY: page.height - used.maxY, maxY: page.height - used.minY };
+  const beside = used && { x: used.maxX + 10 - box.minX, y: used.minY - box.minY };
+  if (!limited) return { ...(beside || { x: 0, y: 0 }), state: 'unknown' };
+  const x = (page.width - width) / 2, y = (page.height - height) / 2;
+  const middleX = (page.width - box.minX - box.maxX) / 2, middleY = (page.height - box.minY - box.maxY) / 2;
+  const spots = [{ x, y }, { x: middleX, y: middleY }];
+  if (used) spots.push(
+    { x: used.maxX + 10 - box.minX, y: middleY }, { x: used.minX - 10 - box.maxX, y: middleY },
+    { x: middleX, y: used.maxY + 10 - box.minY }, { x: middleX, y: used.minY - 10 - box.maxY },
+  );
+  const e = 1e-6;
+  const spot = spots.find((s) => {
+    const at = { minX: s.x + box.minX, minY: s.y + box.minY, maxX: s.x + box.maxX, maxY: s.y + box.maxY };
+    if (at.minX < -e || at.minY < -e || at.maxX > page.width + e || at.maxY > page.height + e) return false;
+    return !used || at.minX >= used.maxX - e || at.maxX <= used.minX + e || at.minY >= used.maxY - e || at.maxY <= used.minY + e;
+  });
+  return spot ? { ...spot, state: 'ok' } : { ...(beside || { x: middleX, y: middleY }), state: 'outside' };
+}
+
+export const LAYERS = { letters: 'Crossword letters', tiles: 'Crossword tiles', board: 'Crossword board' };
+
+/** Layers in burn order: letters are marked while the tiles are still held in the sheet. */
+export function layersFor(boardOutline) {
+  return [{ name: LAYERS.letters, mode: 'score' }, { name: LAYERS.tiles, mode: 'cut' }, ...(boardOutline ? [{ name: LAYERS.board, mode: 'cut' }] : [])];
+}
+
+/** Problems with layers of the same names that are already in the design, since the app keeps their order and settings. */
+export function layerWarnings(existing = [], boardOutline = false) {
+  const warnings = [], at = (name) => existing.findIndex((layer) => layer.name === name);
+  for (const { name, mode } of layersFor(boardOutline)) {
+    const layer = existing[at(name)];
+    if (!layer) continue;
+    if (!layer.output) warnings.push(`The "${name}" layer has output off.`);
+    if (!layer.visible) warnings.push(`The "${name}" layer is hidden.`);
+    if (layer.mode !== mode) warnings.push(`The "${name}" layer is set to ${layer.mode}, not ${mode}.`);
+  }
+  const letters = at(LAYERS.letters) < 0 ? Infinity : at(LAYERS.letters);
+  if ([LAYERS.tiles, LAYERS.board].some((name) => at(name) >= 0 && at(name) < letters)) warnings.push(`Move the "${LAYERS.letters}" layer above the cut layers, so letters are marked first.`);
+  return warnings;
+}
+
+// Monoline uppercase letters and the digits used in point values in a 5 x 7 frame. Each | separates an open stroke.
+const GLYPHS = {
+  0:'1,0 4,0 5,1 5,6 4,7 1,7 0,6 0,1 1,0', 1:'1,1.5 2.5,0 2.5,7', 2:'0,1 1,0 4,0 5,1 5,2.5 0,7 5,7', 3:'0,0 5,0 2.5,3 4,3 5,4 5,6 4,7 1,7 0,6',
+  4:'4,7 4,0 0,5 5,5', 5:'5,0 0,0 0,3 4,3 5,4 5,6 4,7 0,7', 8:'1,3.5 0,2.5 0,1 1,0 4,0 5,1 5,2.5 4,3.5 1,3.5 0,4.5 0,6 1,7 4,7 5,6 5,4.5 4,3.5',
+  A:'0,7 2.5,0 5,7|1,4 4,4', B:'0,7 0,0 3.5,0 5,1.2 5,2.4 3.5,3.5 0,3.5|3.5,3.5 5,4.6 5,5.8 3.5,7 0,7',
+  C:'5,0.8 3.8,0 1.2,0 0,1.2 0,5.8 1.2,7 3.8,7 5,6.2', D:'0,0 3,0 5,2 5,5 3,7 0,7 0,0',
+  E:'5,0 0,0 0,7 5,7|0,3.5 4,3.5', F:'0,7 0,0 5,0|0,3.5 4,3.5',
+  G:'5,1 4,0 1,0 0,1 0,6 1,7 4,7 5,6 5,3.5 3,3.5', H:'0,0 0,7|5,0 5,7|0,3.5 5,3.5',
+  I:'0,0 5,0|2.5,0 2.5,7|0,7 5,7', J:'0,0 5,0 5,5.5 4,7 1,7 0,5.5',
+  K:'0,0 0,7|5,0 0,4 5,7', L:'0,0 0,7 5,7', M:'0,7 0,0 2.5,3.5 5,0 5,7',
+  N:'0,7 0,0 5,7 5,0', O:'1,0 4,0 5,1 5,6 4,7 1,7 0,6 0,1 1,0',
+  P:'0,7 0,0 4,0 5,1 5,2.5 4,3.5 0,3.5', Q:'1,0 4,0 5,1 5,6 4,7 1,7 0,6 0,1 1,0|3,5 5,7',
+  R:'0,7 0,0 4,0 5,1 5,2.5 4,3.5 0,3.5|2.5,3.5 5,7', S:'5,0.8 4,0 1,0 0,1 0,2.5 1,3.5 4,3.5 5,4.5 5,6 4,7 1,7 0,6.2',
+  T:'0,0 5,0|2.5,0 2.5,7', U:'0,0 0,5.5 1.5,7 3.5,7 5,5.5 5,0',
+  V:'0,0 2.5,7 5,0', W:'0,0 1,7 2.5,3.5 4,7 5,0', X:'0,0 5,7|5,0 0,7',
+  Y:'0,0 2.5,3.5 5,0|2.5,3.5 2.5,7', Z:'0,0 5,0 0,7 5,7'
+};
+
+/** The usual English point values. */
+export const POINTS = { A:1, B:3, C:3, D:2, E:1, F:4, G:2, H:4, I:1, J:8, K:5, L:1, M:3, N:1, O:1, P:3, Q:10, R:1, S:1, T:1, U:1, V:4, W:4, X:8, Y:4, Z:10 };
+
+const strokes = (character, left, bottom, height) => GLYPHS[character].split('|').map((stroke) => stroke.split(' ').map((pair) => {
+  const [x, y] = pair.split(',').map(Number), scale = height / 7;
+  return [left + x * scale, bottom + (7 - y) * scale];
+}));
+
+/** The strokes on one tile whose lower left corner is x, y. */
+function tileStrokes(letter, x, y, tile, points) {
+  const height = tile * 0.55, width = height * 5 / 7;
+  if (!points) return strokes(letter, x + (tile - width) / 2, y + (tile - height) / 2, height);
+  const small = tile * 0.16, digit = small * 5 / 7, step = digit + tile * 0.04, value = String(POINTS[letter]);
+  const right = x + tile * 0.92 - digit;
+  return [
+    ...strokes(letter, x + tile * 0.46 - width / 2, y + tile * 0.32, height),
+    ...[...value].flatMap((character, i) => strokes(character, right - (value.length - 1 - i) * step, y + tile * 0.08, small)),
+  ];
+}
+
+/** Tiles that touch share their edges, so draw each edge once and join edges that run on in a straight line. */
+function sharedEdges(cells) {
+  const lines = new Map();
+  const add = (kind, line, at) => { const key = `${kind},${line}`; if (!lines.has(key)) lines.set(key, new Set()); lines.get(key).add(at); };
+  for (const { x, y } of cells.values()) { add('h', y, x); add('h', y + 1, x); add('v', x, y); add('v', x + 1, y); }
+  const runs = [];
+  for (const [key, set] of lines) {
+    const [kind, line] = key.split(','), places = [...set].sort((a, b) => a - b);
+    for (let i = 0; i < places.length; i++) {
+      const start = places[i];
+      while (places[i + 1] === places[i] + 1) i++;
+      const end = places[i] + 1, l = Number(line);
+      runs.push(kind === 'h' ? [[start, l], [end, l]] : [[l, start], [l, end]]);
+    }
+  }
+  return runs;
+}
+
+export function vectorShapes(words, settings, { x: offsetX = 0, y: offsetY = 0, boardOutline = false, points = false, preview = false } = {}) {
+  const { height, tile, gap, insetX, insetY, outline } = settings;
+  const { cells, conflicts, outside } = inspect(words, settings);
+  if (!preview && (conflicts || outside)) throw new Error(`Fix ${conflicts} conflicting and ${outside} out-of-bounds tiles before adding the design.`);
+  const letters = [], tiles = [], pitch = tile + gap;
+  const left = offsetX + insetX, top = offsetY + height - insetY;
+  for (const cell of cells.values()) {
+    const x = left + cell.x * pitch, y = top - tile - cell.y * pitch;
+    letters.push({ layer: LAYERS.letters, closed: false, rings: tileStrokes(cell.letter, x, y, tile, points) });
+    if (gap) tiles.push({ layer: LAYERS.tiles, closed: true, rings: [[[x, y], [x + tile, y], [x + tile, y + tile], [x, y + tile]]] });
+  }
+  if (!gap) for (const run of sharedEdges(cells)) tiles.push({ layer: LAYERS.tiles, closed: false, rings: [run.map(([x, y]) => [left + x * tile, top - y * tile])] });
+  const board = boardOutline ? [{ layer: LAYERS.board, closed: true, rings: outline.map((ring) => ring.map(([x, y]) => [offsetX + x, offsetY + y])) }] : [];
+  return [...letters, ...tiles, ...board];
+}

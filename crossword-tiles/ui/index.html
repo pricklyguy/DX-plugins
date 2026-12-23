@@ -9,22 +9,36 @@
 <body>
 <main>
   <section class="controls">
-    <h1>Crossword tiles</h1>
-    <p>Enter one name per line. Arrange the words, then add their tile and letter vectors to Design.</p>
-    <label for="names">Names</label>
-    <textarea id="names" rows="8" spellcheck="false">MARLOWE&#10;CHARLIE&#10;DANIEL&#10;SALVADOR</textarea>
-    <div class="sizes">
-      <label>Board side <span>mm</span><input id="side" type="number" min="50" max="1000" step="1" value="260"></label>
-      <label>Tile side <span>mm</span><input id="tile" type="number" min="5" max="100" step="0.5" value="18"></label>
-      <label>Channel gap <span>mm</span><input id="gap" type="number" min="0" max="30" step="0.5" value="2"></label>
-    </div>
-    <label class="check"><input id="outline" type="checkbox"> Add square board outline</label>
+    <label for="names">Names <span>one per line</span></label>
+    <textarea id="names" rows="6" spellcheck="false">MARLOWE&#10;CHARLIE&#10;DANIEL&#10;SALVADOR</textarea>
+    <fieldset class="modes">
+      <legend>Layout</legend>
+      <label><input id="modeCrossword" type="radio" name="mode" value="crossword" checked> Crossword</label>
+      <label><input id="modeTiles" type="radio" name="mode" value="tiles"> Loose tiles</label>
+    </fieldset>
     <button id="arrange" type="button">Arrange words</button>
-    <div id="wordList" aria-label="Word positions"></div>
+    <h2 id="shapeHead">Shape</h2>
+    <div id="shapes" role="group" aria-labelledby="shapeHead"></div>
+    <p id="ownHint">To use a shape of your own, select it in Design before you open this window.</p>
+    <h2>Size</h2>
+    <div class="sizes">
+      <label>Board width <span>mm</span><input id="width" type="number" min="20" max="3000" step="any" value="260"></label>
+      <label>Board height <span>mm</span><input id="height" type="number" min="20" max="3000" step="any" value="260"></label>
+      <label>Tile side <span>mm</span><input id="tile" type="number" min="5" max="100" step="any" value="18"></label>
+      <label>Gap <span>mm</span><input id="gap" type="number" min="0" max="30" step="any" value="2"></label>
+    </div>
+    <button id="fit" type="button">Use the biggest tiles that fit</button>
+    <label class="check"><input id="outline" type="checkbox"> Cut the shape's outline</label>
+    <label class="check"><input id="points" type="checkbox"> Add point values</label>
+    <details>
+      <summary>Exact word positions</summary>
+      <div id="wordList" aria-label="Word positions"></div>
+    </details>
   </section>
   <section class="previewPanel">
-    <div class="previewHead"><div><h2>Vector preview</h2><p>Drag a word to move it one tile at a time. Select a word below for exact positioning.</p></div><span id="count"></span></div>
-    <svg id="preview" role="img" aria-label="Crossword tile layout"></svg>
+    <div class="previewHead"><p>Drag a word to move it.</p><span id="count"></span></div>
+    <svg id="preview" role="img" aria-label="Tile layout"></svg>
+    <p class="power">New layers all start at the same laser power. Lower the letters layer before you run the job.</p>
     <div class="bottom"><span id="status" role="status"></span><button id="accept" type="button">Add vectors to Design</button></div>
   </section>
 </main>

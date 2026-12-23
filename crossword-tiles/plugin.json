@@ -1,0 +1,9 @@
+{
+  "id": "crossword-tiles",
+  "name": "Crossword tiles",
+  "version": "0.1.0",
+  "description": "Arrange names as a laser crossword with editable tile and letter vectors.",
+  "author": "pricklyguy",
+  "homepage": "https://github.com/pricklyguy/DX-plugins",
+  "ui": "ui/index.html"
+}

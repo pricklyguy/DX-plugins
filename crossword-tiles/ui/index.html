@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crossword tiles</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section class="controls">
+    <h1>Crossword tiles</h1>
+    <p>Enter one name per line. Arrange the words, then add their tile and letter vectors to Design.</p>
+    <label for="names">Names</label>
+    <textarea id="names" rows="8" spellcheck="false">MARLOWE&#10;CHARLIE&#10;DANIEL&#10;SALVADOR</textarea>
+    <div class="sizes">
+      <label>Board side <span>mm</span><input id="side" type="number" min="50" max="1000" step="1" value="260"></label>
+      <label>Tile side <span>mm</span><input id="tile" type="number" min="5" max="100" step="0.5" value="18"></label>
+      <label>Channel gap <span>mm</span><input id="gap" type="number" min="0" max="30" step="0.5" value="2"></label>
+    </div>
+    <label class="check"><input id="outline" type="checkbox"> Add square board outline</label>
+    <button id="arrange" type="button">Arrange words</button>
+    <div id="wordList" aria-label="Word positions"></div>
+  </section>
+  <section class="previewPanel">
+    <div class="previewHead"><div><h2>Vector preview</h2><p>Drag a word to move it one tile at a time. Select a word below for exact positioning.</p></div><span id="count"></span></div>
+    <svg id="preview" role="img" aria-label="Crossword tile layout"></svg>
+    <div class="bottom"><span id="status" role="status"></span><button id="accept" type="button">Add vectors to Design</button></div>
+  </section>
+</main>
+<script type="module" src="app.mjs"></script>
+</body>
+</html>

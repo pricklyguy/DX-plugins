@@ -1,8 +1,8 @@
 // Request/response session over any byte transport (a serialport instance, or a fake in tests).
 // Strictly one command in flight at a time, as Design Space does. READ-ONLY by construction: see isReadOnly().
-import { FrameParser, framePlain, encryptCommand, decryptFrameBody, buildCf, buildC7, deriveSessionKey, serialChunk } from './protocol.mjs?v=0.5.1';
-import { wrappingKeyFor } from './keys.mjs?v=0.5.1';
-import { JOB_OPS } from './job.mjs?v=0.5.1';
+import { FrameParser, framePlain, encryptCommand, decryptFrameBody, buildCf, buildC7, deriveSessionKey, serialChunk } from './protocol.mjs?v=0.5.2';
+import { wrappingKeyFor } from './keys.mjs?v=0.5.2';
+import { JOB_OPS } from './job.mjs?v=0.5.2';
 
 export const VID = 0x20d3, PID = 0x0015;
 

@@ -1,5 +1,5 @@
 // DemonX design message -> one closed polygon in MAT inches. Pure; no I/O.
-// DemonX sends millimetres with Y up; the mat's Y grows downward, and Design Space-style placement adds a 0.25in margin.
+// DemonX sends millimetres; toMat() below places them on the mat, whose Y grows downward.
 export const MAT_MARGIN_IN = 0.25;
 const MM = 1 / 25.4;
 
@@ -19,11 +19,21 @@ export function pickShape(design) {
   return s;
 }
 
-/** mm ring (Y up) -> mat-inch vertices, de-duplicated and with collinear points removed. */
-export function designToMatVerts(design, shape, { mirror = false } = {}) {
+/**
+ * One design point (mm) -> mat inches.
+ * Bottom-left page (the default): Y counts up from the bottom, and the page starts at the 0.25 in margin.
+ * Top-left page (the Vinyl mat presets): Y already counts down and the page is the whole mat, so positions are used as they are.
+ */
+function toMat(design) {
+  if (design.yAxis === 'down') return ([x, y]) => [x * MM, y * MM];
   const H = design.page?.height;
   if (!(H > 0)) throw new Error('design page height missing');
-  let pts = shape.rings[0].map(([x, y]) => [x * MM + MAT_MARGIN_IN, (H - y) * MM + MAT_MARGIN_IN]);
+  return ([x, y]) => [x * MM + MAT_MARGIN_IN, (H - y) * MM + MAT_MARGIN_IN];
+}
+
+/** mm ring -> mat-inch vertices, de-duplicated and with collinear points removed. */
+export function designToMatVerts(design, shape, { mirror = false } = {}) {
+  let pts = shape.rings[0].map(toMat(design));
   const eq = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-4;
   pts = pts.filter((p, i) => i === 0 || !eq(p, pts[i - 1]));
   if (pts.length > 1 && eq(pts[0], pts[pts.length - 1])) pts.pop();
@@ -76,11 +86,10 @@ function cleanRing(pts) {
   return pts;
 }
 
-/** mm rings (Y up) -> mat-inch rings for every shape to cut. mirror (iron-on) flips x about the centre of everything together. */
+/** mm rings -> mat-inch rings for every shape to cut. mirror (iron-on) flips x about the centre of everything together. */
 export function designToRings(design, { mirror = false } = {}) {
-  const H = design.page?.height;
-  if (!(H > 0)) throw new Error('design page height missing');
-  let rings = pickShapes(design).flatMap((s) => s.rings.map((r) => cleanRing(r.map(([x, y]) => [x * MM + MAT_MARGIN_IN, (H - y) * MM + MAT_MARGIN_IN]))));
+  const point = toMat(design);
+  let rings = pickShapes(design).flatMap((s) => s.rings.map((r) => cleanRing(r.map(point))));
   if (mirror) {
     const xs = rings.flat().map((p) => p[0]), c = (Math.min(...xs) + Math.max(...xs)) / 2;
     rings = rings.map((r) => r.map(([x, y]) => [2 * c - x, y]));

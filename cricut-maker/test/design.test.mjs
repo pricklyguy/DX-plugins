@@ -77,3 +77,25 @@ test('the 12x24 mat allows a longer cut than the 12x12 mat', () => {
   assert.throws(() => planJob([long], matBounds('12x12')), /outside/);
   assert.throws(() => matBounds('9x9'), /unknown mat/);
 });
+
+// An L drawn 1 in from the left and top of the page: [x, distance from the top], in inches. It has no symmetry, so any flip shows.
+const L = [[1, 1], [1.5, 1], [1.5, 3], [3, 3], [3, 4], [1, 4]];
+const page = (h, extra) => ({ ...mk([]), page: { kind: 'canvas', width: 304.8, height: h * 25.4 }, ...extra });
+const near = (got, want) => { assert.equal(got.length, want.length); got.forEach((p, i) => p.forEach((v, k) => assert.ok(Math.abs(v - want[i][k]) < 1e-6, `${got} is not ${want}`))); };
+
+for (const h of [12, 24]) test(`Vinyl mat 12 x ${h} preset (top-left datum, Y down): shapes cut exactly where they are drawn`, () => {
+  const d = page(h, { yAxis: 'down', origin: 'tl' });
+  d.shapes = [{ id: 1, layer: 'Cut', closed: true, rings: [L.map(([x, y]) => [x * 25.4, y * 25.4])] }];
+  near(designToRings(d)[0], L);
+  near(designToMatVerts(d, pickShape(d)), L);
+  d.shapes[0].rings = [box(2, 2, 50)]; // inside the no-cut margin
+  assert.throws(() => planJob(designToRings(d), matBounds(`12x${h}`)), /outside/);
+});
+
+test('bottom-left pages (Y up) keep the 0.25 in margin, with or without yAxis in the message', () => {
+  for (const extra of [{ yAxis: 'up' }, { yAxis: undefined }]) {
+    const d = page(24, extra);
+    d.shapes = [{ id: 1, layer: 'Cut', closed: true, rings: [L.map(([x, y]) => [x * 25.4, (24 - y) * 25.4])] }];
+    near(designToRings(d)[0], L.map(([x, y]) => [x + 0.25, y + 0.25]));
+  }
+});

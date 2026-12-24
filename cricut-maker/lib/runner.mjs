@@ -1,8 +1,8 @@
 // Cut runner: replays Design Space's job sequence with our own path. MOTION. The caller must arm the session first.
 // Sequence (from 1in_square.pcapng):  b9, f0 08 (~7 s), ea | 22, 30, 31, 37, 3e, a1 x4, 3f, 21, 22 | 76 approach, 21, 43 path |
 // poll 60/73 until idle | 22, 21, 43 footer, 22.   There is NO known abort command: once the path is sent the machine finishes it.
-import { JOB, pathChunks, encryptPath, approachFromRecs, checkBounds, orderRings, jobRecords } from './job.mjs?v=0.5.1';
-import { materialFor } from './materials.mjs?v=0.5.1';
+import { JOB, pathChunks, encryptPath, approachFromRecs, checkBounds, orderRings, jobRecords } from './job.mjs?v=0.5.2';
+import { materialFor } from './materials.mjs?v=0.5.2';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hx = (b) => b.toString('hex');
@@ -127,10 +127,11 @@ async function runJobInner(session, verts, { material = 'vinyl', dry = false, lo
     if (reply[0] !== 0x00 || reply[1] !== 0x43) throw new Error(`path message ${i + 1}/${frames.length} was not acknowledged (${hx(reply)}); stopping before sending the rest`);
   }
 
-  // follow progress until the machine reports idle again
+  // Follow progress until the machine reports idle again, however long the cut takes: the end-of-job commands must never be sent mid-cut.
+  // If the machine is switched off or unplugged, readStatus throws and the job ends with an error.
   let idle = 0, sawBusy = false;
   const t0 = Date.now();
-  while (Date.now() - t0 < 240000) {
+  for (;;) {
     await sleep(250);
     const s = await readStatus(session);
     if (s.busy) { sawBusy = true; idle = 0; } else idle++;

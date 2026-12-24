@@ -3,18 +3,21 @@
 Cuts shapes from the open design on a Cricut Maker (USB 20D3:0015) without Design Space.
 **There is no software stop once a cut starts.** Keep a hand by the machine's Pause button or power switch.
 
-## Cutting (v0.5.1)
+## Cutting (v0.5.2)
 The plugin window walks through six steps: check the machine, pick the material and mat, check the preview, load the mat, cut, unload.
 
 - **What gets cut:** the selected shapes, or everything on visible cut layers if nothing is selected. Shapes must be closed. Holes are cut
   before the outline around them, and the preview numbers show the cut order.
 - **Material:** Regular Vinyl only, because it is the only one captured from Design Space. Others go in `lib/materials.mjs` once captured.
 - **Mat:** 12 x 24 in (default) or 12 x 12 in, with a 0.25 in margin.
+- **Position:** on a Vinyl mat page (top-left datum), shapes cut exactly where they are drawn; keep them inside the 0.25 in margin.
+  On a bottom-left page, the page's top-left corner sits 0.25 in inside the mat's top-left corner.
 - **Mirror:** flips the whole layout for iron-on.
 - **Limit:** 2000 path records per job.
 
 **Not yet verified on a machine:** several outlines or holes in one job, and paths over 269 records. Supervise the first ones, using scrap.
-The plugin also stops following a cut after 240 seconds and sends its end-of-job commands then, so keep jobs shorter than 4 minutes.
+
+**Cut length:** there is no time limit. The plugin waits until the machine reports it is finished (versions before 0.5.2 gave up after 4 minutes).
 
 ## Files
 
@@ -49,7 +52,7 @@ are refused), inside a 12 x 12 in area. There is NO software stop once the path 
 Command-line equivalents: `node tools/cut.mjs --plan|--dry|--go --square 1`.
 
 Updating from 0.3.2 or older: if you see a `session.arm is not a function` error, restart DemonX. Newer versions put the version number on every
-import in `server.mjs` and `lib/` (`?v=0.5.1`) so updated modules load fresh. Change all of them with each release; `npm test` checks this.
+import in `server.mjs` and `lib/` (`?v=0.5.2`) so updated modules load fresh. Change all of them with each release; `npm test` checks this.
 
 ## v0.3.0 - circles and curves (2026-11-22)
 Decoded from a Design Space 1.5 in circle capture (`test/circle-vectors.json`): a long path is split into messages of up to 56 records

@@ -28,6 +28,15 @@
     <button id="loadFonts" type="button">Use this computer's fonts</button>
     <p id="fontHint" class="hint" role="status" hidden></p>
     <label class="check"><input id="points" type="checkbox"> Add point values</label>
+    <details>
+      <summary>Adjust letter position and size</summary>
+      <div class="adjust">
+        <label for="adjust-y">Up or down</label><input id="adjust-y" type="range" min="-25" max="25" step="1"><output id="adjust-y-value" for="adjust-y"></output>
+        <label for="adjust-x">Left or right</label><input id="adjust-x" type="range" min="-25" max="25" step="1"><output id="adjust-x-value" for="adjust-x"></output>
+        <label for="adjust-size">Size</label><input id="adjust-size" type="range" min="50" max="150" step="1"><output id="adjust-size-value" for="adjust-size"></output>
+      </div>
+      <button id="adjustReset" type="button">Reset</button>
+    </details>
     <h2 id="shapeHead">Shape</h2>
     <div id="shapes" role="group" aria-labelledby="shapeHead"></div>
     <p id="ownHint" class="hint">To use a shape of your own, select it in Design before you open this window.</p>

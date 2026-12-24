@@ -117,25 +117,54 @@ export function fontLetters(font, weight = 'normal', style = '') {
   return letterSet(true, glyphs);
 }
 
-/** One tile's letter and point value in mm, as groups of rings. x, y is the tile's lower left corner. */
-export function tileLetter(set, letter, value, x, y, tile) {
-  const { glyphs, boxes, letters, digits, capital } = set, place = (character, left, base, scale) => glyphs[character].map((group) => group.map((ring) => ring.map(([gx, gy]) => [left + (gx - boxes[character].left) * scale, base + gy * scale])));
-  const wide = (character, scale) => (boxes[character].right - boxes[character].left) * scale;
-  const [floor, middle, room] = value === null ? [0.08, 0.5, 0.8] : [0.27, 0.46, 0.76];
-  const scale = tile * Math.min(0.55 / (capital.high - capital.low), room / letters.width, (0.92 - floor) / (letters.high - letters.low));
-  const wanted = value === null ? tile / 2 - (capital.high + capital.low) / 2 * scale : tile * 0.32 - capital.low * scale;
-  const base = Math.min(tile * 0.92 - letters.high * scale, Math.max(tile * floor - letters.low * scale, wanted));
-  const groups = place(letter, x + tile * middle - wide(letter, scale) / 2, y + base, scale);
-  if (value === null) return groups;
-  const small = tile * Math.min(0.16 / (digits.high - digits.low), 0.2 / digits.width);
-  let right = x + tile * 0.92;
-  for (const character of [...String(value)].reverse()) {
-    right -= wide(character, small);
-    groups.push(...place(character, right, y + tile * 0.08 - digits.low * small, small));
-    right -= tile * 0.04;
+/** Changes made by hand: the size in percent, and how far to move right and up in percent of the tile. */
+export const NO_ADJUST = { size: 100, x: 0, y: 0 };
+const EDGE = 0.04, VALUE = { right: 0.92, low: 0.08, height: 0.16, space: 0.04 };
+
+/**
+ * Where a letter and its point value go, in parts of the tile. Letters line up by their capitals: they share one size and one
+ * baseline, in the middle of the tile. Only a letter that would run off the tile or into its point value is made smaller.
+ */
+function layout({ boxes, letters, digits, capital }, letter, value, adjust) {
+  const wide = (character) => boxes[character].right - boxes[character].left;
+  const digitScale = Math.min(VALUE.height / (digits.high - digits.low), 0.2 / digits.width), numbers = [];
+  let left = VALUE.right;
+  if (value !== null) for (const character of [...String(value)].reverse()) {
+    left -= wide(character) * digitScale;
+    numbers.push({ character, left, base: VALUE.low - digits.low * digitScale, scale: digitScale });
+    left -= VALUE.space;
   }
-  return groups;
+  const valueTop = VALUE.low + (digits.high - digits.low) * digitScale, valueLeft = left;
+
+  const capitalHeight = capital.high - capital.low;
+  let scale = Math.min(Math.min(0.55 / capitalHeight, 0.8 / letters.width) * adjust.size / 100, (1 - 2 * EDGE) / letters.width);
+  const height = capitalHeight * scale;
+  // With a point value the letter sits a little higher, clear of the number.
+  const bottom = Math.min(1 - EDGE - height, value === null ? 0.5 - height / 2 : Math.max(valueTop + 0.03, 0.575 - height / 2));
+  const base = bottom - capital.low * scale + adjust.y / 100;
+  let low = base + boxes[letter].low * scale, high = base + boxes[letter].high * scale;
+  const middle = 0.5 + adjust.x / 100, right = middle + wide(letter) * scale / 2;
+  const hangs = value !== null && base + capital.low * scale >= valueTop && low < valueTop + 0.02 && right > valueLeft;
+  const floor = hangs ? valueTop + 0.02 : EDGE, tall = high - low;
+  if (high > 1 - EDGE) { low = Math.max(floor, low - (high - 1 + EDGE)); high = 1 - EDGE; }
+  low = Math.max(floor, low); high = Math.max(high, low + tall * 0.5);
+  scale *= Math.min(1, (high - low) / tall);
+  const width = wide(letter) * scale, start = Math.min(1 - EDGE - width, Math.max(EDGE, middle - width / 2));
+  return {
+    letter: { character: letter, left: start, base: low - boxes[letter].low * scale, scale }, numbers,
+    touching: value !== null && low < valueTop && start + width > valueLeft + VALUE.space,
+  };
 }
+
+/** One tile's letter and point value in mm, as groups of rings. x, y is the tile's lower left corner. */
+export function tileLetter(set, letter, value, x, y, tile, adjust = NO_ADJUST) {
+  const { letter: main, numbers } = layout(set, letter, value, adjust);
+  return [main, ...numbers].flatMap(({ character, left, base, scale }) => set.glyphs[character].map((group) => group.map((ring) => ring.map(
+    ([gx, gy]) => [x + (left + (gx - set.boxes[character].left) * scale) * tile, y + (base + gy * scale) * tile]))));
+}
+
+/** Whether a letter, moved or sized by hand, runs into its point value. */
+export const touchesValue = (set, letter, value, adjust) => layout(set, letter, value, adjust).touching;
 
 /** Pack groups into as few paths as Design allows, keeping every hole with its solid part. */
 export function packGroups(groups) {

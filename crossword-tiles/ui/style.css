@@ -39,7 +39,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 #shapes button[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 #shapes svg { width: 34px; height: 26px; fill: color-mix(in srgb, var(--amber) 30%, transparent); stroke: var(--amber); }
 #shapes path { vector-effect: non-scaling-stroke; }
-details { margin-top: 16px; }
+details { margin-top: 14px; }
+.adjust { display: grid; grid-template-columns: auto 1fr 42px; gap: 8px 10px; align-items: center; margin: 10px 0; }
+.adjust input { width: 100%; margin: 0; accent-color: var(--accent); }
+.adjust output { text-align: right; font-size: 12px; color: var(--muted); }
 summary { cursor: pointer; font-size: 13px; }
 #wordList { margin-top: 10px; display: grid; gap: 6px; }
 .word { display: grid; grid-template-columns: minmax(70px, 1fr) 78px 52px 52px; gap: 5px; align-items: center; border: 1px solid var(--line); border-radius: 6px; padding: 5px 6px; }

@@ -1,5 +1,5 @@
-import { namesFromText, settingsFromValues, autoLayout, tileRows, inspect, groupCount, wordCells, vectorShapes, placeOnPage, layersFor, layerWarnings, solidPiece, tooMuch, biggestTile, LAYERS } from '../layout.mjs';
-import { WEIGHTS, lineLetters, fontLetters } from '../letters.mjs';
+import { namesFromText, settingsFromValues, autoLayout, tileRows, inspect, groupCount, wordCells, vectorShapes, POINTS, placeOnPage, layersFor, layerWarnings, solidPiece, tooMuch, biggestTile, LAYERS } from '../layout.mjs';
+import { WEIGHTS, NO_ADJUST, lineLetters, fontLetters, touchesValue } from '../letters.mjs';
 import { fontsProblem, fontsAllowed, listFonts, readFont } from './fonts.mjs';
 import { SHAPES, shapeOutline, selectedShape } from '../shapes.mjs';
 
@@ -8,7 +8,7 @@ const STORE = 'crossword-tiles:setup';
 let words = [], settings = null, selected = 0, design = null, drag = null, waiting = null;
 let arrangedText = '', boardEdited = false, seed = 1, failure = '', notice = '';
 let shape = 'rectangle', own = null;   // `own` is the shape selected in Design, used when `shape` is 'own'
-let families = new Map(), picked = { font: '', style: '', weight: 'normal' }, letters = lineLetters(), fontTurn = 0;
+let families = new Map(), picked = { font: '', style: '', weight: 'normal' }, letters = lineLetters(), fontTurn = 0, adjust = { ...NO_ADJUST };
 const svgNS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}) => { const node = document.createElementNS(svgNS, tag); for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value)); return node; };
 const status = (message, kind = '') => { $('status').textContent = message; $('status').className = kind; };
@@ -46,7 +46,7 @@ function moveTo(x, y, zoom = view.zoom) {
 const readSettings = () => { const b = board(); return settingsFromValues(b.width, b.height, $('tile').value, $('gap').value, b.shape); };
 const cutOutline = () => shape !== 'own' && $('outline').checked;
 /** Everything besides the words that decides what is drawn and sent. */
-const look = () => ({ boardOutline: cutOutline(), points: $('points').checked, solid: mode() === 'solid', letters });
+const look = () => ({ boardOutline: cutOutline(), points: $('points').checked, solid: mode() === 'solid', letters, adjust });
 const layers = () => layersFor({ ...look(), filled: letters.filled, gap: settings.gap });
 /** A shape taken from Design is already in place, so the tiles go right inside it. */
 const placement = () => shape === 'own' ? { x: own.x, y: own.y, state: 'ok' } : placeOnPage(words, settings, design, cutOutline());
@@ -55,7 +55,7 @@ function save() {
   try {
     localStorage.setItem(STORE, JSON.stringify({
       names: $('names').value, mode: mode(), shape: shape === 'own' ? 'rectangle' : shape, points: $('points').checked, outline: $('outline').checked,
-      letters: picked, tile: $('tile').value, gap: $('gap').value, board: boardEdited ? [$('width').value, $('height').value] : null, arrangedText, words,
+      letters: picked, adjust, tile: $('tile').value, gap: $('gap').value, board: boardEdited ? [$('width').value, $('height').value] : null, arrangedText, words,
     }));
   } catch { /* storage can be off; the plugin still works */ }
 }
@@ -67,6 +67,7 @@ function load() {
     $('names').value = saved.names;
     $({ tiles: 'modeTiles', solid: 'modeSolid' }[saved.mode] ?? 'modeCrossword').checked = true;
     if (['font', 'style', 'weight'].every((key) => typeof saved.letters?.[key] === 'string')) picked = { font: saved.letters.font, style: saved.letters.style, weight: saved.letters.weight };
+    if (saved.adjust && Object.keys(NO_ADJUST).every((key) => Number.isFinite(saved.adjust[key]))) adjust = { size: saved.adjust.size, x: saved.adjust.x, y: saved.adjust.y };
     if (SHAPES.some((s) => s.id === saved.shape)) shape = saved.shape;
     $('points').checked = !!saved.points; $('outline').checked = !!saved.outline;
     $('tile').value = saved.tile; $('gap').value = saved.gap;
@@ -90,6 +91,7 @@ function check(review) {
     const { pieces } = solidPiece(review.cells, settings);
     if (pieces.length > 1) notes.push(`This makes ${pieces.length} separate pieces. Drag words until they all touch, use smaller tiles, or press Arrange words to try again.`);
   } else if (mode() === 'crossword' && groupCount(words) > 1) notes.push(`The names form ${groupCount(words)} separate groups. Drag words together, use smaller tiles, or press Arrange words to try again.`);
+  if ($('points').checked && [...review.cells.values()].some(({ letter }) => touchesValue(letters, letter, POINTS[letter], adjust))) notes.push('Some letters run into their point values. Move them up or make them smaller.');
   if (design) {
     const place = placement();
     if (place.state === 'outside') notes.push(design.bounds ? 'There is no free room on the page, so the shapes will go beside your design. Move them before you run the job.' : 'This is bigger than the page. Use a smaller board or smaller tiles.');
@@ -266,6 +268,13 @@ async function restoreLetters() {
   letterControls(`${wanted.font} is not loaded, so the letters are single line for now.`);
 }
 
+function adjustControls() {
+  for (const key of Object.keys(NO_ADJUST)) { $(`adjust-${key}`).value = adjust[key]; $(`adjust-${key}-value`).textContent = `${adjust[key]}%`; }
+  $('adjustReset').disabled = Object.keys(NO_ADJUST).every((key) => adjust[key] === NO_ADJUST[key]);
+}
+for (const key of Object.keys(NO_ADJUST)) $(`adjust-${key}`).oninput = () => { adjust = { ...adjust, [key]: Number($(`adjust-${key}`).value) }; adjustControls(); draw(); save(); };
+$('adjustReset').onclick = () => { adjust = { ...NO_ADJUST }; adjustControls(); draw(); save(); };
+
 $('loadFonts').onclick = async () => { const problem = fontsProblem(); if (problem) letterControls(problem); else if (await loadFonts()) $('font').focus(); };
 $('font').onchange = () => pickLetters({ ...picked, font: $('font').value, style: '' });
 $('style').onchange = () => pickLetters({ ...picked, style: $('style').value });
@@ -374,6 +383,7 @@ $('accept').onclick = () => {
 useAppColors();
 load();
 shapeButtons();
+adjustControls();
 // Lay out once the page's size is known; without an answer, use the sizes in the boxes.
 let started = false;
 function start() {

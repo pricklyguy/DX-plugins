@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { namesFromText, settingsFromValues, autoLayout, tileRows, inspect, groupCount, vectorShapes, placeOnPage, layersFor, layerWarnings, biggestTile, solidPiece, tooMuch, LAYERS, POINTS } from '../layout.mjs';
 import { SHAPES, shapeOutline, selectedShape, boxInside } from '../shapes.mjs';
-import { LETTERS, DIGITS, WEIGHTS, lineLetters, fontLetters, tileLetter, packGroups } from '../letters.mjs';
+import { LETTERS, DIGITS, WEIGHTS, lineLetters, fontLetters, tileLetter, touchesValue, NO_ADJUST, packGroups } from '../letters.mjs';
 import { Font, Glyph, Path, parse } from '../vendor/opentype.mjs';
 
 const settings = settingsFromValues(260, 260, 18, 2);
@@ -214,7 +214,7 @@ test('a solid piece with no gap has thin lines, and blocks and loose words are h
 });
 
 /** A test font: every letter is two overlapping bars, and O has a hole. */
-function testFont(characters = LETTERS + DIGITS) {
+function testFont(characters = LETTERS + DIGITS, hanging = '') {
   const box = (path, x0, y0, x1, y1, hole) => {
     const corners = [[x0, y0], [x0, y1], [x1, y1], [x1, y0]]; if (hole) corners.reverse();
     corners.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y))); path.close();
@@ -222,7 +222,7 @@ function testFont(characters = LETTERS + DIGITS) {
   const glyphs = [new Glyph({ name: '.notdef', advanceWidth: 600, path: new Path() })];
   for (const character of characters) {
     const path = new Path();
-    if (character === 'O') { box(path, 50, 0, 550, 700); box(path, 200, 150, 400, 550, true); } else { box(path, 50, 0, 200, 700); box(path, 50, 0, 500, 150); }
+    if (character === 'O') { box(path, 50, 0, 550, 700); box(path, 200, 150, 400, 550, true); } else { const low = hanging.includes(character) ? -200 : 0; box(path, 50, low, 200, 700); box(path, 50, low, 500, low + 150); }
     glyphs.push(new Glyph({ name: `g${character}`, unicode: character.charCodeAt(0), advanceWidth: 600, path }));
   }
   return parse(new Font({ familyName: 'Test', styleName: 'Regular', unitsPerEm: 1000, ascender: 800, descender: -200, glyphs }).toArrayBuffer());
@@ -253,4 +253,40 @@ test('every weight keeps letters and point values on the tile and apart', () => 
     assert.ok(Math.max(...digitRings.map(([, y]) => y)) < Math.min(...letterRings.map(([, y]) => y)), letter);
     assert.ok(packGroups(both).every((rings) => rings.length <= 12));
   }
+});
+
+const extent = (groups) => { const p = groups.flat(2), xs = p.map(([x]) => x), ys = p.map(([, y]) => y); return { left: Math.min(...xs), right: Math.max(...xs), low: Math.min(...ys), high: Math.max(...ys) }; };
+
+test('a font with a hanging J and Q lines up like any other', () => {
+  const plain = fontLetters(testFont()), hanging = fontLetters(testFont(undefined, 'JQ'));
+  const letter = (set, character, value) => extent(tileLetter(set, character, value, 0, 0, 100).slice(0, set.glyphs[character].length));
+  for (const value of [null, 1, 10]) for (const character of 'HAMN') {
+    const a = letter(plain, character, value), b = letter(hanging, character, value);
+    assert.deepEqual(b, a);
+    assert.ok(Math.abs((a.left + a.right) / 2 - 50) < 0.01);
+    if (value === null) assert.ok(Math.abs((a.low + a.high) / 2 - 50) < 0.01);
+  }
+  // The hanging letters keep the baseline where there is room, and stay clear of the number.
+  assert.ok(letter(hanging, 'J', null).low < letter(hanging, 'H', null).low);
+  for (const value of [8, 10]) {
+    const all = tileLetter(hanging, 'Q', value, 0, 0, 100), number = extent(all.slice(1));
+    const main = extent(all.slice(0, 1));
+    assert.ok(main.low > number.high || main.right < number.left);
+    assert.ok(Math.abs(extent(all.slice(0, 1)).high - letter(hanging, 'H', value).high) < 0.01);
+    assert.ok(!touchesValue(hanging, 'Q', value, NO_ADJUST));
+  }
+});
+
+test('letters can be moved and sized by hand, but never leave the tile', () => {
+  const set = lineLetters(), at = (adjust, value = null, letter = 'H') => extent(tileLetter(set, letter, value, 0, 0, 100, { ...NO_ADJUST, ...adjust }).slice(0, 1));
+  const start = at({}), near = (a, b) => assert.ok(Math.abs(a - b) < 0.01, `${a} is not ${b}`);
+  near(at({ y: 10 }).low, start.low + 10); near(at({ y: -10 }).high, start.high - 10); near(at({ x: 10 }).left, start.left + 10);
+  near(at({ size: 50 }).high - at({ size: 50 }).low, (start.high - start.low) / 2);
+  near((at({ size: 120 }).low + at({ size: 120 }).high) / 2, 50);
+  for (const size of [50, 100, 150]) for (const x of [-25, 0, 25]) for (const y of [-25, 0, 25]) for (const value of [null, 10]) for (const letter of LETTERS) {
+    const box = at({ size, x, y }, value, letter);
+    assert.ok(box.left >= 3.9 && box.low >= 3.9 && box.right <= 96.1 && box.high <= 96.1 && box.high > box.low, `${letter} ${size} ${x} ${y}`);
+  }
+  assert.ok(touchesValue(set, 'Q', 10, { size: 150, x: 0, y: -25 }));
+  assert.ok(![...LETTERS].some((letter) => touchesValue(set, letter, POINTS[letter], NO_ADJUST)));
 });

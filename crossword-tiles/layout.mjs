@@ -377,7 +377,7 @@ export function solidPiece(cells, { tile, gap }, overrun = 0) {
   return { pieces, lines };
 }
 
-export function vectorShapes(words, settings, { x: offsetX = 0, y: offsetY = 0, boardOutline = false, points = false, solid = false, letters: set = lineLetters(), preview = false } = {}) {
+export function vectorShapes(words, settings, { x: offsetX = 0, y: offsetY = 0, boardOutline = false, points = false, solid = false, letters: set = lineLetters(), adjust, preview = false } = {}) {
   const { height, tile, gap, insetX, insetY, outline } = settings;
   const { cells, conflicts, outside } = inspect(words, settings);
   if (!preview && (conflicts || outside)) throw new Error(`Fix ${conflicts} conflicting and ${outside} out-of-bounds tiles before adding the design.`);
@@ -386,7 +386,7 @@ export function vectorShapes(words, settings, { x: offsetX = 0, y: offsetY = 0, 
   const place = (ring) => ring.map(([x, y]) => [left + x, top - y]);
   for (const cell of cells.values()) {
     const x = left + cell.x * pitch, y = top - tile - cell.y * pitch;
-    const groups = tileLetter(set, cell.letter, points ? POINTS[cell.letter] : null, x, y, tile);
+    const groups = tileLetter(set, cell.letter, points ? POINTS[cell.letter] : null, x, y, tile, adjust);
     for (const rings of packGroups(groups)) letters.push({ layer: set.filled ? LAYERS.filled : LAYERS.letters, closed: set.filled, rings });
     if (gap && !solid) cuts.push({ layer: LAYERS.tiles, closed: true, rings: [[[x, y], [x + tile, y], [x + tile, y + tile], [x, y + tile]]] });
   }

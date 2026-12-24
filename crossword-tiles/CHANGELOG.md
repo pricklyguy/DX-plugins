@@ -1,5 +1,10 @@
 # Crossword tiles: changes
 
+## 0.4.0
+
+- Letters line up in the middle of the tile in every font. Fonts whose J or Q hangs below the line used to push all the letters up.
+- Sliders to move the letters up, down, left, or right, and to change their size.
+
 ## 0.3.1
 
 - One solid piece: the engraved gaps now run slightly past the cut edge. Their ends used to lie exactly under the outline, which made them look like open lines and could leave the edge unengraved.

@@ -3,6 +3,7 @@
 Turn a list of names into laser-ready tiles. Pick a layout:
 
 - **Crossword:** names share tiles where their letters match. The plugin tries many arrangements and keeps the one that joins the most names. Press **Arrange words** again to look for another. If some names cannot join, it tells you how many separate groups there are.
+- **One solid piece:** the same crossword cut as a single piece of wood. Only the outside edge and the enclosed openings are cut. Where two tiles meet, a line is engraved instead, so it looks like separate tiles pushed together. The plugin tells you if some words do not touch and would come out as their own piece. Tiles that meet only at a corner are not joined there.
 - **Loose tiles:** every letter gets its own tile, in rows, like the tiles of a word game.
 
 Then pick a **shape** to arrange the names in: rectangle, heart, circle, oval, house, tree, star, hexagon, or diamond. To use any other shape, draw or import it in Design, select it, open the plugin, and pick **My shape**. The tiles go inside it, right where it is.
@@ -16,7 +17,8 @@ Drag a word to move it, or open **Exact word positions**. **Add vectors to Desig
 | Names | One per line, up to 30, with 2 to 18 letters each. Spaces, hyphens, apostrophes, and accents are dropped: "Mary Jane" becomes MARYJANE. |
 | Board width and height | The area to fill. A shape is made as large as this area allows. It starts 5 mm inside the edges of your laser or canvas page. |
 | Tile side | The edge of each square tile. |
-| Gap | The space between tiles. With a gap of 0, tiles share edges and each edge is cut once, so the tiles arrive as straight cut lines instead of squares. |
+| Font, style, and weight | **Single line** letters are the fastest: the laser traces them once. Press **Use this computer's fonts** to pick an installed font. Fonts, and single line letters with a heavier weight, are filled in by engraving. Weight makes any font lighter or bolder. The font needs plain capital letters and numbers. |
+| Gap | The space between tiles. With a gap of 0, tiles share edges and each edge is cut once, so the tiles arrive as straight cut lines instead of squares. For one solid piece this is **Line width**, the width of the engraved lines; 0 makes them thin scored lines. |
 | Cut the shape's outline | Adds the edge of the shape as a cut. It turns on when you pick a shape other than the rectangle. |
 | Add point values | Adds a small number to each tile, using the usual English letter values. |
 
@@ -24,17 +26,23 @@ Your names, sizes, and layout are remembered on this computer for the next time 
 
 ## Before you run the job
 
-- **Set the power.** DemonX Design gives new layers the same power and speed. Lower the **Crossword letters** layer so it marks the letters instead of cutting them.
-- **Check the layer order.** Letters come first, then tiles, then the board, so letters are marked before tiles are cut loose. If your design already has these layers in another order, the plugin tells you. When you use **My shape**, move your shape's layer to the end so it is cut last.
+- **Set the power.** DemonX Design gives new layers the same power and speed. Lower the letter layer, and **Crossword lines** for a solid piece, so they mark the wood instead of cutting it.
+- **Check the layer order.** Letters and lines come first, then the tiles or the solid piece, then the board, so the wood is marked before anything is cut loose. If your design already has these layers in another order, the plugin tells you. When you use **My shape**, move your shape's layer to the end so it is cut last.
 - The plugin does not drive the laser or set power and speed.
+
+Changes in each version are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Install
 
-This plugin needs a DemonX Design build with the `demonx:add-shapes` plugin message. Copy `crossword-tiles/` into DemonX Design's plugins folder as `crossword-tiles`, then use **Settings > Plugins > Refresh > Turn on > Open**. To install from a zip, zip the contents of `crossword-tiles/` so `plugin.json` is at the archive root. The plugin has no server code or dependencies.
+This plugin needs DemonX Design 0.6.3 or newer. In **Settings > Plugins**, type `github.com/pricklyguy/DX-plugins/tree/main/crossword-tiles` and press **Install**, then turn it on and open it. **Check for update** finds new versions. To install from a zip, zip the contents of `crossword-tiles/` so `plugin.json` is at the archive root. The plugin has no server code, and everything it needs is in its folder.
 
 ## Add a shape
 
 Add one entry to the list in `shapes.mjs`: an id, a name, and its corner points in order. The button, the sizing, and the layout rules follow from that, and the tests check every shape in the list.
+
+## Included libraries
+
+`vendor/` holds [opentype.js](https://github.com/opentypejs/opentype.js) 2.0.0 (MIT), which reads fonts, and [clipper-lib](https://www.npmjs.com/package/clipper-lib) 6.4.2 (Boost Software License 1.0), which joins and thickens outlines. DemonX Design uses the same versions.
 
 ## Check
 

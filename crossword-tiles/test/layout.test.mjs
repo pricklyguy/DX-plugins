@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { namesFromText, settingsFromValues, autoLayout, tileRows, inspect, groupCount, vectorShapes, placeOnPage, layersFor, layerWarnings, biggestTile, LAYERS, POINTS } from '../layout.mjs';
+import { namesFromText, settingsFromValues, autoLayout, tileRows, inspect, groupCount, vectorShapes, placeOnPage, layersFor, layerWarnings, biggestTile, solidPiece, tooMuch, LAYERS, POINTS } from '../layout.mjs';
 import { SHAPES, shapeOutline, selectedShape, boxInside } from '../shapes.mjs';
+import { LETTERS, DIGITS, WEIGHTS, lineLetters, fontLetters, tileLetter, packGroups } from '../letters.mjs';
+import { Font, Glyph, Path, parse } from '../vendor/opentype.mjs';
 
 const settings = settingsFromValues(260, 260, 18, 2);
 const pointsOf = (shapes) => shapes.flatMap((shape) => shape.rings.flat());
@@ -57,7 +59,7 @@ test('point values stay on the tile and clear of the letter', () => {
 });
 
 test('letters come before cuts, in the layers and the shapes', () => {
-  assert.deepEqual(layersFor(true).map((layer) => layer.name), [LAYERS.letters, LAYERS.tiles, LAYERS.board]);
+  assert.deepEqual(layersFor({ boardOutline: true }).map((layer) => layer.name), [LAYERS.letters, LAYERS.tiles, LAYERS.board]);
   const words = autoLayout(['ANNA', 'LIAM'], settings), shapes = vectorShapes(words, settings, { boardOutline: true });
   const size = inspect(words, settings).cells.size;
   assert.equal(shapes.length, size * 2 + 1);
@@ -94,8 +96,8 @@ test('places the tiles on the page, clear of the design', () => {
 test('warns about existing layers that would spoil the job', () => {
   const layer = (name, mode, more) => ({ name, mode, output: true, visible: true, ...more });
   assert.deepEqual(layerWarnings([layer('0', 'cut'), layer(LAYERS.letters, 'score'), layer(LAYERS.tiles, 'cut')]), []);
-  assert.match(layerWarnings([layer(LAYERS.tiles, 'cut'), layer(LAYERS.letters, 'score')]).join(), /marked first/);
-  assert.match(layerWarnings([layer(LAYERS.tiles, 'cut')]).join(), /marked first/);
+  assert.match(layerWarnings([layer(LAYERS.tiles, 'cut'), layer(LAYERS.letters, 'score')]).join(), /marked before/);
+  assert.match(layerWarnings([layer(LAYERS.tiles, 'cut')]).join(), /marked before/);
   assert.match(layerWarnings([layer(LAYERS.letters, 'engrave', { output: false, visible: false })]).join(), /output off.*hidden.*engrave/);
 });
 
@@ -157,4 +159,88 @@ test('reads the one closed shape selected in Design', () => {
   assert.equal(selectedShape({ page: { height: 200 }, yAxis: 'down', shapes: [shape()] }).y, 150);
   assert.equal(selectedShape({ page: { height: 200 }, shapes: [shape({ closed: false })] }), null);
   assert.equal(selectedShape({ page: { height: 200 }, shapes: [shape(), shape()] }), null);
+});
+
+// Eight names in one piece: JESSICA and KIRSTEN meet only at a corner.
+const arranged = [['JUSTYN', 6, 0, 'down'], ['PEYTON', 8, 1, 'down'], ['KIRSTEN', 3, 2, 'across'], ['TIFFANI', 0, 3, 'down'], ['JESSICA', 2, 3, 'down'], ['LANDON', 4, 4, 'down'], ['SHAWN', 2, 5, 'across'], ['NICHOLE', 0, 8, 'across']]
+  .map(([text, x, y, dir]) => ({ text, x, y, dir }));
+const area = (ring) => Math.abs(ring.reduce((sum, [x, y], i) => { const [u, v] = ring[(i + 1) % ring.length]; return sum + x * v - u * y; }, 0)) / 2;
+
+test('a solid piece is one outside cut, its openings, and a line at every joint', () => {
+  const board = settingsFromValues(390, 390, 36, 2), { cells, conflicts } = inspect(arranged, board);
+  assert.equal(conflicts, 0);
+  const { pieces, lines } = solidPiece(cells, board);
+  assert.equal(pieces.length, 1);
+  assert.equal(pieces[0].length, 2, 'one enclosed opening');
+  let joints = 0;
+  for (const { x, y } of cells.values()) joints += cells.has(`${x + 1},${y}`) + cells.has(`${x},${y + 1}`);
+  assert.equal(lines.length, joints);
+  assert.ok(lines.every((line) => area(line) === 2 * 36));
+  assert.equal(area(pieces[0][0]) - area(pieces[0][1]), cells.size * 36 * 36 + joints * 2 * 36);
+
+  const shapes = vectorShapes(arranged, board, { solid: true }), layers = layersFor({ solid: true, gap: 2 });
+  assert.deepEqual(layers.map(({ name, mode }) => [name, mode]), [[LAYERS.letters, 'score'], [LAYERS.lines, 'engrave'], [LAYERS.piece, 'cut']]);
+  assert.equal(shapes.filter((shape) => shape.layer === LAYERS.piece).length, 1);
+  assert.ok(!shapes.some((shape) => shape.layer === LAYERS.tiles));
+  const xs = pointsOf(shapes).map(([x]) => x);
+  assert.ok(Math.min(...xs) >= 0 && Math.max(...xs) <= 390);
+});
+
+test('a solid piece with no gap has thin lines, and blocks and loose words are handled', () => {
+  const tight = settingsFromValues(100, 100, 10, 0), at = (list) => new Map(list.map(([x, y]) => [`${x},${y}`, { x, y }]));
+  const block = solidPiece(at([[0, 0], [1, 0], [0, 1], [1, 1]]), tight);
+  assert.deepEqual([block.pieces.length, block.pieces[0].length, area(block.pieces[0][0]), block.pieces[0][0].length, block.lines.length], [1, 1, 400, 4, 4]);
+  const wide = solidPiece(at([[0, 0], [1, 0], [0, 1], [1, 1]]), { tile: 10, gap: 2 });
+  assert.equal(area(wide.pieces[0][0]), 22 * 22);
+  assert.equal(wide.lines.reduce((sum, line) => sum + area(line), 0), 22 * 22 - 400);
+  assert.equal(solidPiece(at([[0, 0], [2, 0]]), tight).pieces.length, 2);
+  assert.equal(solidPiece(at([[0, 0], [1, 1]]), tight).pieces.length, 2, 'a corner does not hold two tiles together');
+  // A ring of tiles with another tile alone in the middle: the opening belongs to the ring.
+  const ring = []; for (let i = 0; i < 5; i++) ring.push([i, 0], [i, 4], [0, i], [4, i]);
+  const nested = solidPiece(at([...ring, [2, 2]]), { tile: 10, gap: 2 }).pieces.sort((a, b) => b.length - a.length);
+  assert.deepEqual(nested.map((piece) => piece.length), [2, 1]);
+  assert.equal(area(nested[0][0]), 58 * 58);
+  assert.equal(layersFor({ solid: true, gap: 0 })[1].mode, 'score');
+});
+
+/** A test font: every letter is two overlapping bars, and O has a hole. */
+function testFont(characters = LETTERS + DIGITS) {
+  const box = (path, x0, y0, x1, y1, hole) => {
+    const corners = [[x0, y0], [x0, y1], [x1, y1], [x1, y0]]; if (hole) corners.reverse();
+    corners.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y))); path.close();
+  };
+  const glyphs = [new Glyph({ name: '.notdef', advanceWidth: 600, path: new Path() })];
+  for (const character of characters) {
+    const path = new Path();
+    if (character === 'O') { box(path, 50, 0, 550, 700); box(path, 200, 150, 400, 550, true); } else { box(path, 50, 0, 200, 700); box(path, 50, 0, 500, 150); }
+    glyphs.push(new Glyph({ name: `g${character}`, unicode: character.charCodeAt(0), advanceWidth: 600, path }));
+  }
+  return parse(new Font({ familyName: 'Test', styleName: 'Regular', unitsPerEm: 1000, ascender: 800, descender: -200, glyphs }).toArrayBuffer());
+}
+
+test('letters from a font are filled outlines that join overlaps and keep holes', () => {
+  const plain = fontLetters(testFont()), bold = fontLetters(testFont(), 'bold');
+  assert.ok(plain.filled);
+  assert.deepEqual(plain.glyphs.L.map((group) => group.length), [1]);
+  assert.deepEqual(plain.glyphs.O.map((group) => group.length), [2]);
+  const ink = (set) => area(set.glyphs.O[0][0]) - area(set.glyphs.O[0][1]);
+  assert.ok(ink(bold) > ink(plain) * 1.15);
+  assert.throws(() => fontLetters(testFont(LETTERS)), /capital letters and numbers/);
+  const shapes = vectorShapes(autoLayout(family, settings), settings, { letters: plain, points: true });
+  assert.ok(shapes.filter((shape) => shape.layer === LAYERS.filled).every((shape) => shape.closed));
+  assert.deepEqual(layersFor({ filled: true })[0], { name: LAYERS.filled, mode: 'engrave' });
+  assert.equal(tooMuch(shapes), null);
+  assert.match(tooMuch(Array(2001).fill(shapes[0])), /too detailed/);
+});
+
+test('every weight keeps letters and point values on the tile and apart', () => {
+  const sets = [...WEIGHTS.filter((w) => w.line !== undefined).map((w) => lineLetters(w.id)), ...WEIGHTS.map((w) => fontLetters(testFont(), w.id))];
+  assert.deepEqual(sets.slice(0, 4).map((set) => set.filled), [false, true, true, true]);
+  for (const set of sets) for (const letter of LETTERS) {
+    const only = tileLetter(set, letter, null, 0, 0, 20), both = tileLetter(set, letter, POINTS[letter], 0, 0, 20);
+    assert.ok([...only, ...both].flat(2).every(([x, y]) => x > 1 && x < 19 && y > 1 && y < 19), letter);
+    const letterRings = both.slice(0, set.glyphs[letter].length).flat(2), digitRings = both.slice(set.glyphs[letter].length).flat(2);
+    assert.ok(Math.max(...digitRings.map(([, y]) => y)) < Math.min(...letterRings.map(([, y]) => y)), letter);
+    assert.ok(packGroups(both).every((rings) => rings.length <= 12));
+  }
 });

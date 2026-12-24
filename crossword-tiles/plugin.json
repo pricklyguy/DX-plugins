@@ -1,8 +1,8 @@
 {
   "id": "crossword-tiles",
   "name": "Crossword tiles",
-  "version": "0.2.0",
-  "description": "Turn names into a laser crossword or loose letter tiles inside a heart or another shape, as editable vectors.",
+  "version": "0.3.0",
+  "description": "Turn names into a laser crossword, one solid piece, or loose letter tiles inside a heart or another shape, as editable vectors.",
   "author": "pricklyguy",
   "homepage": "https://github.com/pricklyguy/DX-plugins",
   "ui": "ui/index.html"

@@ -1,4 +1,5 @@
 import { shapeOutline, boxInside } from './shapes.mjs';
+import { lineLetters, tileLetter, packGroups } from './letters.mjs';
 
 const MAX_GRID = 100, TRIES = 150;
 /** An error that smaller tiles would solve. */
@@ -272,65 +273,36 @@ export function placeOnPage(words, settings, design, boardOutline = false) {
   return spot ? { ...spot, state: 'ok' } : { ...(beside || { x: middleX, y: middleY }), state: 'outside' };
 }
 
-export const LAYERS = { letters: 'Crossword letters', tiles: 'Crossword tiles', board: 'Crossword board' };
+export const LAYERS = { letters: 'Crossword letters', filled: 'Crossword filled letters', lines: 'Crossword lines', tiles: 'Crossword tiles', piece: 'Crossword outline', board: 'Crossword board' };
 
-/** Layers in burn order: letters are marked while the tiles are still held in the sheet. */
-export function layersFor(boardOutline) {
-  return [{ name: LAYERS.letters, mode: 'score' }, { name: LAYERS.tiles, mode: 'cut' }, ...(boardOutline ? [{ name: LAYERS.board, mode: 'cut' }] : [])];
+/** Layers in burn order: everything is marked while the wood is still held in the sheet. */
+export function layersFor({ boardOutline = false, filled = false, solid = false, gap = 0 } = {}) {
+  return [
+    filled ? { name: LAYERS.filled, mode: 'engrave' } : { name: LAYERS.letters, mode: 'score' },
+    ...(solid ? [{ name: LAYERS.lines, mode: gap ? 'engrave' : 'score' }] : []),
+    { name: solid ? LAYERS.piece : LAYERS.tiles, mode: 'cut' },
+    ...(boardOutline ? [{ name: LAYERS.board, mode: 'cut' }] : []),
+  ];
 }
 
 /** Problems with layers of the same names that are already in the design, since the app keeps their order and settings. */
-export function layerWarnings(existing = [], boardOutline = false) {
+export function layerWarnings(existing = [], needed = layersFor()) {
   const warnings = [], at = (name) => existing.findIndex((layer) => layer.name === name);
-  for (const { name, mode } of layersFor(boardOutline)) {
+  for (const { name, mode } of needed) {
     const layer = existing[at(name)];
     if (!layer) continue;
     if (!layer.output) warnings.push(`The "${name}" layer has output off.`);
     if (!layer.visible) warnings.push(`The "${name}" layer is hidden.`);
     if (layer.mode !== mode) warnings.push(`The "${name}" layer is set to ${layer.mode}, not ${mode}.`);
   }
-  const letters = at(LAYERS.letters) < 0 ? Infinity : at(LAYERS.letters);
-  if ([LAYERS.tiles, LAYERS.board].some((name) => at(name) >= 0 && at(name) < letters)) warnings.push(`Move the "${LAYERS.letters}" layer above the cut layers, so letters are marked first.`);
+  const cuts = needed.filter((layer) => layer.mode === 'cut').map((layer) => at(layer.name)).filter((i) => i >= 0);
+  const late = needed.filter((layer) => layer.mode !== 'cut' && (at(layer.name) < 0 || at(layer.name) > Math.min(...cuts)));
+  if (cuts.length && late.length) warnings.push(`Move ${late.map((layer) => `"${layer.name}"`).join(' and ')} above the cut layers, so the wood is marked before it is cut loose.`);
   return warnings;
 }
 
-// Monoline uppercase letters and the digits used in point values in a 5 x 7 frame. Each | separates an open stroke.
-const GLYPHS = {
-  0:'1,0 4,0 5,1 5,6 4,7 1,7 0,6 0,1 1,0', 1:'1,1.5 2.5,0 2.5,7', 2:'0,1 1,0 4,0 5,1 5,2.5 0,7 5,7', 3:'0,0 5,0 2.5,3 4,3 5,4 5,6 4,7 1,7 0,6',
-  4:'4,7 4,0 0,5 5,5', 5:'5,0 0,0 0,3 4,3 5,4 5,6 4,7 0,7', 8:'1,3.5 0,2.5 0,1 1,0 4,0 5,1 5,2.5 4,3.5 1,3.5 0,4.5 0,6 1,7 4,7 5,6 5,4.5 4,3.5',
-  A:'0,7 2.5,0 5,7|1,4 4,4', B:'0,7 0,0 3.5,0 5,1.2 5,2.4 3.5,3.5 0,3.5|3.5,3.5 5,4.6 5,5.8 3.5,7 0,7',
-  C:'5,0.8 3.8,0 1.2,0 0,1.2 0,5.8 1.2,7 3.8,7 5,6.2', D:'0,0 3,0 5,2 5,5 3,7 0,7 0,0',
-  E:'5,0 0,0 0,7 5,7|0,3.5 4,3.5', F:'0,7 0,0 5,0|0,3.5 4,3.5',
-  G:'5,1 4,0 1,0 0,1 0,6 1,7 4,7 5,6 5,3.5 3,3.5', H:'0,0 0,7|5,0 5,7|0,3.5 5,3.5',
-  I:'0,0 5,0|2.5,0 2.5,7|0,7 5,7', J:'0,0 5,0 5,5.5 4,7 1,7 0,5.5',
-  K:'0,0 0,7|5,0 0,4 5,7', L:'0,0 0,7 5,7', M:'0,7 0,0 2.5,3.5 5,0 5,7',
-  N:'0,7 0,0 5,7 5,0', O:'1,0 4,0 5,1 5,6 4,7 1,7 0,6 0,1 1,0',
-  P:'0,7 0,0 4,0 5,1 5,2.5 4,3.5 0,3.5', Q:'1,0 4,0 5,1 5,6 4,7 1,7 0,6 0,1 1,0|3,5 5,7',
-  R:'0,7 0,0 4,0 5,1 5,2.5 4,3.5 0,3.5|2.5,3.5 5,7', S:'5,0.8 4,0 1,0 0,1 0,2.5 1,3.5 4,3.5 5,4.5 5,6 4,7 1,7 0,6.2',
-  T:'0,0 5,0|2.5,0 2.5,7', U:'0,0 0,5.5 1.5,7 3.5,7 5,5.5 5,0',
-  V:'0,0 2.5,7 5,0', W:'0,0 1,7 2.5,3.5 4,7 5,0', X:'0,0 5,7|5,0 0,7',
-  Y:'0,0 2.5,3.5 5,0|2.5,3.5 2.5,7', Z:'0,0 5,0 0,7 5,7'
-};
-
 /** The usual English point values. */
 export const POINTS = { A:1, B:3, C:3, D:2, E:1, F:4, G:2, H:4, I:1, J:8, K:5, L:1, M:3, N:1, O:1, P:3, Q:10, R:1, S:1, T:1, U:1, V:4, W:4, X:8, Y:4, Z:10 };
-
-const strokes = (character, left, bottom, height) => GLYPHS[character].split('|').map((stroke) => stroke.split(' ').map((pair) => {
-  const [x, y] = pair.split(',').map(Number), scale = height / 7;
-  return [left + x * scale, bottom + (7 - y) * scale];
-}));
-
-/** The strokes on one tile whose lower left corner is x, y. */
-function tileStrokes(letter, x, y, tile, points) {
-  const height = tile * 0.55, width = height * 5 / 7;
-  if (!points) return strokes(letter, x + (tile - width) / 2, y + (tile - height) / 2, height);
-  const small = tile * 0.16, digit = small * 5 / 7, step = digit + tile * 0.04, value = String(POINTS[letter]);
-  const right = x + tile * 0.92 - digit;
-  return [
-    ...strokes(letter, x + tile * 0.46 - width / 2, y + tile * 0.32, height),
-    ...[...value].flatMap((character, i) => strokes(character, right - (value.length - 1 - i) * step, y + tile * 0.08, small)),
-  ];
-}
 
 /** Tiles that touch share their edges, so draw each edge once and join edges that run on in a straight line. */
 function sharedEdges(cells) {
@@ -350,18 +322,85 @@ function sharedEdges(cells) {
   return runs;
 }
 
-export function vectorShapes(words, settings, { x: offsetX = 0, y: offsetY = 0, boardOutline = false, points = false, preview = false } = {}) {
+/**
+ * All the tiles as solid wood. Neighbors are joined across their gap, so only the outside and the enclosed openings are cut.
+ * `pieces` holds each piece's outer edge followed by its openings; `lines` marks where the tiles meet, as wide as the gap.
+ * Everything is in mm from the top left tile's corner, with Y down.
+ */
+export function solidPiece(cells, { tile, gap }) {
+  const pitch = tile + gap, has = (x, y) => cells.has(`${x},${y}`);
+  const lines = [], solid = new Set();
+  const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  // Work on a finer grid where even places are tiles and odd places are the gaps between them.
+  for (const { x, y } of cells.values()) {
+    const left = x * pitch, top = y * pitch, right = left + tile, bottom = top + tile;
+    solid.add(`${2 * x},${2 * y}`);
+    if (has(x + 1, y)) { solid.add(`${2 * x + 1},${2 * y}`); lines.push(gap ? rect(right, top, right + gap, bottom) : [[right, top], [right, bottom]]); }
+    if (has(x, y + 1)) { solid.add(`${2 * x},${2 * y + 1}`); lines.push(gap ? rect(left, bottom, right, bottom + gap) : [[left, bottom], [right, bottom]]); }
+    if (has(x + 1, y) && has(x, y + 1) && has(x + 1, y + 1)) { solid.add(`${2 * x + 1},${2 * y + 1}`); if (gap) lines.push(rect(right, bottom, right + gap, bottom + gap)); }
+  }
+  // Follow the edges with the wood on the right hand side.
+  const next = new Map();
+  for (const key of solid) {
+    const [x, y] = key.split(',').map(Number), open = (dx, dy) => !solid.has(`${x + dx},${y + dy}`);
+    if (open(0, -1)) next.set(`${x},${y}`, [...(next.get(`${x},${y}`) ?? []), [x + 1, y]]);
+    if (open(1, 0)) next.set(`${x + 1},${y}`, [...(next.get(`${x + 1},${y}`) ?? []), [x + 1, y + 1]]);
+    if (open(0, 1)) next.set(`${x + 1},${y + 1}`, [...(next.get(`${x + 1},${y + 1}`) ?? []), [x, y + 1]]);
+    if (open(-1, 0)) next.set(`${x},${y + 1}`, [...(next.get(`${x},${y + 1}`) ?? []), [x, y]]);
+  }
+  const mm = (n) => (n >> 1) * pitch + (n & 1 ? tile : 0);
+  const area = (ring) => ring.reduce((sum, [x, y], i) => { const [u, v] = ring[(i + 1) % ring.length]; return sum + x * v - u * y; }, 0);
+  const outer = [], holes = [];
+  while (next.size) {
+    const start = next.keys().next().value, ring = [];
+    let at = start;
+    do {
+      const to = next.get(at).pop();
+      if (!next.get(at).length) next.delete(at);
+      ring.push(at.split(',').map((n) => mm(Number(n))));
+      at = to.join(',');
+    } while (at !== start);
+    const corners = ring.filter(([x, y], i) => { const [a, b] = ring.at(i - 1), [c, d] = ring[(i + 1) % ring.length]; return !((a === x && x === c) || (b === y && y === d)); });
+    (area(corners) > 0 ? outer : holes).push(corners);
+  }
+  // An opening belongs to the smallest piece around it.
+  const pieces = outer.sort((a, b) => area(a) - area(b)).map((ring) => [ring]);
+  const inside = ([px, py], ring) => ring.reduce((odd, [ax, ay], i) => { const [bx, by] = ring[(i + 1) % ring.length]; return (ay > py) !== (by > py) && px < (bx - ax) * (py - ay) / (by - ay) + ax ? !odd : odd; }, false);
+  for (const hole of holes) {
+    const [x, y] = [0, 1].map((k) => Math.min(...hole.map((p) => p[k])));
+    const corner = hole.find((p) => p[0] === x) ?? [x, y];
+    (pieces.find(([ring]) => inside([corner[0] - tile / 2, corner[1] + 1e-6], ring) || inside([corner[0] - tile / 2, corner[1] - 1e-6], ring)) ?? pieces[0]).push(hole);
+  }
+  return { pieces, lines };
+}
+
+export function vectorShapes(words, settings, { x: offsetX = 0, y: offsetY = 0, boardOutline = false, points = false, solid = false, letters: set = lineLetters(), preview = false } = {}) {
   const { height, tile, gap, insetX, insetY, outline } = settings;
   const { cells, conflicts, outside } = inspect(words, settings);
   if (!preview && (conflicts || outside)) throw new Error(`Fix ${conflicts} conflicting and ${outside} out-of-bounds tiles before adding the design.`);
-  const letters = [], tiles = [], pitch = tile + gap;
+  const letters = [], cuts = [], lines = [], pitch = tile + gap;
   const left = offsetX + insetX, top = offsetY + height - insetY;
+  const place = (ring) => ring.map(([x, y]) => [left + x, top - y]);
   for (const cell of cells.values()) {
     const x = left + cell.x * pitch, y = top - tile - cell.y * pitch;
-    letters.push({ layer: LAYERS.letters, closed: false, rings: tileStrokes(cell.letter, x, y, tile, points) });
-    if (gap) tiles.push({ layer: LAYERS.tiles, closed: true, rings: [[[x, y], [x + tile, y], [x + tile, y + tile], [x, y + tile]]] });
+    const groups = tileLetter(set, cell.letter, points ? POINTS[cell.letter] : null, x, y, tile);
+    for (const rings of packGroups(groups)) letters.push({ layer: set.filled ? LAYERS.filled : LAYERS.letters, closed: set.filled, rings });
+    if (gap && !solid) cuts.push({ layer: LAYERS.tiles, closed: true, rings: [[[x, y], [x + tile, y], [x + tile, y + tile], [x, y + tile]]] });
   }
-  if (!gap) for (const run of sharedEdges(cells)) tiles.push({ layer: LAYERS.tiles, closed: false, rings: [run.map(([x, y]) => [left + x * tile, top - y * tile])] });
+  if (solid) {
+    const found = solidPiece(cells, settings);
+    for (const line of found.lines) lines.push({ layer: LAYERS.lines, closed: gap > 0, rings: [place(line)] });
+    for (const piece of found.pieces) {
+      // One path holds up to 12 rings; a piece with more openings than that is sent as separate closed paths.
+      for (const rings of piece.length <= 12 ? [piece] : piece.map((ring) => [ring])) cuts.push({ layer: LAYERS.piece, closed: true, rings: rings.map(place) });
+    }
+  } else if (!gap) for (const run of sharedEdges(cells)) cuts.push({ layer: LAYERS.tiles, closed: false, rings: [place(run.map(([x, y]) => [x * tile, y * tile]))] });
   const board = boardOutline ? [{ layer: LAYERS.board, closed: true, rings: outline.map((ring) => ring.map(([x, y]) => [offsetX + x, offsetY + y])) }] : [];
-  return [...letters, ...tiles, ...board];
+  return [...letters, ...lines, ...cuts, ...board];
+}
+
+/** Why Design would refuse this many shapes in one go, or null. */
+export function tooMuch(shapes) {
+  const points = shapes.reduce((sum, shape) => sum + shape.rings.reduce((n, ring) => n + ring.length, 0), 0);
+  return shapes.length > 2000 || points > 100000 ? 'This is too detailed to add in one go. Use a simpler font or fewer names.' : null;
 }

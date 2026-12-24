@@ -1,0 +1,19 @@
+# Crossword tiles: changes
+
+## 0.3.0
+
+- One solid piece: the whole crossword cut as a single piece of wood, with engraved lines where the tiles meet.
+- Letters in any font installed on the computer, with a choice of style and weight. The single line letters can be made bolder too.
+- The window uses the slate, teal, and copper colors of DemonX Design, and follows its light and dark themes.
+- Fixed: opening the plugin again could make the tiles smaller.
+
+## 0.2.0
+
+- Names join up more often, and the plugin says when some cannot.
+- Shapes to arrange names in: heart, circle, oval, house, tree, star, hexagon, diamond, or a shape of your own.
+- Loose tiles, point values, and a button for the biggest tiles that fit.
+- Letters are marked before tiles are cut, the layout fits the page, and your last setup is remembered.
+
+## 0.1.0
+
+- First version: a crossword of square tiles with single line letters.

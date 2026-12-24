@@ -4,11 +4,11 @@
 //         POST cut   { design, confirm }   -> runs ONE cut job; the user must press the machine's Go button
 //         GET  job                         -> state + log of the current/last job
 //         POST cancel                      -> only effective BEFORE the Go press; there is NO software stop once cutting starts.
-import { CricutSession, openCutter } from './lib/session.mjs?v=0.5.1';
-import { designToRings } from './lib/design.mjs?v=0.5.1';
-import { materialFor, materialList } from './lib/materials.mjs?v=0.5.1';
-import { planJob, runJob, readStatus } from './lib/runner.mjs?v=0.5.1';
-import { matBounds } from './lib/job.mjs?v=0.5.1';
+import { CricutSession, openCutter } from './lib/session.mjs?v=0.5.2';
+import { designToRings } from './lib/design.mjs?v=0.5.2';
+import { materialFor, materialList } from './lib/materials.mjs?v=0.5.2';
+import { planJob, runJob, readStatus } from './lib/runner.mjs?v=0.5.2';
+import { matBounds } from './lib/job.mjs?v=0.5.2';
 
 const CONFIRM = 'I-AM-AT-THE-MACHINE';
 

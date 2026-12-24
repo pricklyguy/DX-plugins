@@ -1,6 +1,6 @@
 // Cut-job building for the Cricut Maker, reverse-engineered from Design Space captures (2in hexagon, 1in square, 1.5in circle).
 // Offline and pure: nothing here talks to the machine. All coordinates are MAT inches (design position + 0.25in margin).
-import { BLOCK, checksum8, frameEncrypted, aesEcbEncrypt } from './protocol.mjs?v=0.5.1';
+import { BLOCK, checksum8, frameEncrypted, aesEcbEncrypt } from './protocol.mjs?v=0.5.2';
 
 const MM = 1 / 25.4;
 export const CORNER_R = 0.4 * MM;        // blade swivel arc radius: 0.4 mm (matches all captures)

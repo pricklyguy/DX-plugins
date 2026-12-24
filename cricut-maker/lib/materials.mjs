@@ -1,7 +1,7 @@
 // Materials for the Cricut Maker. The Maker has no Smart Set dial: Design Space sends the material's settings in the 0x30 config
 // and the 0x31 pressure table at the start of each job. Only materials with a Design Space USB capture are listed; a guessed
 // pressure could cut through the mat or not cut at all, so nothing here is interpolated.
-import { JOB } from './job.mjs?v=0.5.1';
+import { JOB } from './job.mjs?v=0.5.2';
 
 const H = (s) => Buffer.from(s.replaceAll(' ', ''), 'hex');
 

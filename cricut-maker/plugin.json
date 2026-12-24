@@ -1,7 +1,7 @@
 {
   "id": "cricut-maker",
   "name": "Cricut Maker (direct USB)",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Cuts shapes from the open design on a Cricut Maker over USB, without Design Space. Several shapes and holes, material picker (captured materials only), 12x12/12x24 mat, mirror. No software stop once a cut starts.",
   "author": "pricklyguy",
   "homepage": "https://github.com/pricklyguy/DX-plugins",

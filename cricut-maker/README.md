@@ -10,6 +10,8 @@ The plugin window walks through six steps: check the machine, pick the material 
   before the outline around them, and the preview numbers show the cut order.
 - **Material:** Regular Vinyl only, because it is the only one captured from Design Space. Others go in `lib/materials.mjs` once captured.
 - **Mat:** 12 x 24 in (default) or 12 x 12 in, with a 0.25 in margin.
+- **Position:** on a Vinyl mat page (top-left datum), shapes cut exactly where they are drawn; keep them inside the 0.25 in margin.
+  On a bottom-left page, the page's top-left corner sits 0.25 in inside the mat's top-left corner.
 - **Mirror:** flips the whole layout for iron-on.
 - **Limit:** 2000 path records per job.
 

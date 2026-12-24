@@ -16,6 +16,33 @@ const mode = () => document.querySelector('input[name=mode]:checked').value;
 const pitch = () => settings.tile + settings.gap;
 const point = (event) => { const p = $('preview').createSVGPoint(); p.x = event.clientX; p.y = event.clientY; return p.matrixTransform($('preview').getScreenCTM().inverse()); };
 const board = () => shape === 'own' ? { width: own.width, height: own.height, shape: own.rings } : { width: $('width').value, height: $('height').value, shape };
+// The part of the board on screen: `zoom` 1 shows all of it, and x, y is the middle of the picture in mm.
+let view = { zoom: 1, x: 0, y: 0, width: 0, height: 0 }, pan = null;
+const MAX_ZOOM = 20;
+
+function showView() {
+  const { width, height } = settings;
+  if (view.width !== width || view.height !== height) view = { zoom: 1, x: width / 2, y: height / 2, width, height };
+  const w = (width + 2) / view.zoom, h = (height + 2) / view.zoom;
+  $('preview').setAttribute('viewBox', `${view.x - w / 2} ${view.y - h / 2} ${w} ${h}`);
+  $('zoomOut').disabled = $('zoomFit').disabled = view.zoom === 1;
+  $('zoomIn').disabled = view.zoom === MAX_ZOOM;
+}
+
+/** Zoom, keeping the place `at` (in mm) where it is on screen. All the way out always shows the whole board. */
+function zoomTo(zoom, at = view) {
+  if (!settings) return;
+  const { width, height } = settings, next = Math.min(MAX_ZOOM, zoom < 1.01 ? 1 : zoom), k = view.zoom / next;
+  moveTo(next === 1 ? width / 2 : at.x + (view.x - at.x) * k, next === 1 ? height / 2 : at.y + (view.y - at.y) * k, next);
+}
+
+/** Put this place in the middle, without losing the board off the side. */
+function moveTo(x, y, zoom = view.zoom) {
+  const { width, height } = settings;
+  view = { ...view, zoom, x: Math.min(width, Math.max(0, x)), y: Math.min(height, Math.max(0, y)) };
+  showView();
+}
+
 const readSettings = () => { const b = board(); return settingsFromValues(b.width, b.height, $('tile').value, $('gap').value, b.shape); };
 const cutOutline = () => shape !== 'own' && $('outline').checked;
 /** Everything besides the words that decides what is drawn and sent. */
@@ -78,7 +105,7 @@ function draw() {
   svg.replaceChildren();
   if (!settings || !words.length) { $('count').textContent = ''; check({ conflicts: 0, outside: 0 }); return; }
   const { width, height, tile, insetX, insetY, cols, rows } = settings;
-  svg.setAttribute('viewBox', `-1 -1 ${width + 2} ${height + 2}`);
+  showView();
   const edge = settings.outline.map((ring) => `M${ring.map(([x, y]) => `${x},${height - y}`).join('L')}Z`).join('');
   svg.append(el('path', { d: edge, class: `board${cutOutline() || shape === 'own' ? '' : ' guide'}`, 'fill-rule': 'evenodd' }));
   const review = inspect(words, settings), solid = mode() === 'solid';
@@ -103,7 +130,7 @@ function draw() {
 }
 
 function wordControls() {
-  $('gapName').textContent = mode() === 'solid' ? 'Line width' : 'Gap';
+  $('gapHint').hidden = mode() !== 'solid';
   $('wordList').replaceChildren();
   if (!settings || !words.length) return;
   const loose = mode() === 'tiles';
@@ -265,17 +292,37 @@ $('fit').onclick = () => {
 };
 $('arrange').onclick = () => { seed++; arrange(); };
 $('names').oninput = () => { failure = ''; notice = ''; try { settings = readSettings(); } catch (error) { failure = error.message; } draw(); save(); };
-for (const id of ['tile', 'gap']) $(id).onchange = () => resize(false);
+$('tile').onchange = () => resize(false);
+$('gap').oninput = () => resize(false);
 for (const id of ['width', 'height']) $(id).onchange = () => { boardEdited = true; resize(); };
 for (const id of ['modeCrossword', 'modeSolid', 'modeTiles']) $(id).onchange = () => arrange();
 for (const id of ['outline', 'points']) $(id).onchange = () => { draw(); save(); };
+$('preview').addEventListener('wheel', (event) => {
+  if (!settings) return;
+  event.preventDefault();
+  // A wheel can report lines instead of pixels; one notch is about 100 pixels.
+  const turn = Math.max(-600, Math.min(600, event.deltaY * (event.deltaMode ? 33 : 1)));
+  zoomTo(view.zoom * Math.exp(-turn * (event.ctrlKey ? 0.01 : 0.002)), point(event));
+}, { passive: false });
+$('zoomIn').onclick = () => zoomTo(view.zoom * 1.5);
+$('zoomOut').onclick = () => zoomTo(view.zoom / 1.5);
+$('zoomFit').onclick = () => zoomTo(1);
 $('preview').addEventListener('pointerdown', (event) => {
-  if (!event.target.classList.contains('hit')) return;
+  if (!settings || drag || pan) return;
+  if (event.button === 1 || !event.target.classList.contains('hit')) {
+    if (view.zoom === 1 || event.button > 1) return;
+    event.preventDefault();
+    pan = { x: event.clientX, y: event.clientY, viewX: view.x, viewY: view.y, scale: $('preview').getScreenCTM().a };
+    $('preview').setPointerCapture(event.pointerId); $('preview').classList.add('panning');
+    return;
+  }
+  if (event.button) return;
   const index = Number(event.target.getAttribute('data-word'));
   selected = index; const p = point(event); drag = { x: p.x, y: p.y, wordX: words[index].x, wordY: words[index].y, index };
   $('preview').setPointerCapture(event.pointerId); wordControls(); draw();
 });
 $('preview').addEventListener('pointermove', (event) => {
+  if (pan) return moveTo(pan.viewX - (event.clientX - pan.x) / pan.scale, pan.viewY - (event.clientY - pan.y) / pan.scale);
   if (!drag) return;
   const p = point(event), word = words[drag.index];
   const x = drag.wordX + Math.round((p.x - drag.x) / pitch()), y = drag.wordY + Math.round((p.y - drag.y) / pitch());
@@ -283,7 +330,10 @@ $('preview').addEventListener('pointermove', (event) => {
   word.x = x; word.y = y;
   wordControls(); draw();
 });
-for (const type of ['pointerup', 'pointercancel']) $('preview').addEventListener(type, () => { if (drag) { drag = null; save(); } });
+for (const type of ['pointerup', 'pointercancel']) $('preview').addEventListener(type, () => {
+  pan = null; $('preview').classList.remove('panning');
+  if (drag) { drag = null; save(); }
+});
 
 function stopWaiting() { clearTimeout(waiting); waiting = null; draw(); }
 

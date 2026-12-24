@@ -10,7 +10,7 @@ Then pick a **shape** to arrange the names in: rectangle, heart, circle, oval, h
 
 Press **Use the biggest tiles that fit** to fill the shape. If the names do not fit when you change something else, the plugin makes the tiles smaller and tells you.
 
-Drag a word to move it, or open **Exact word positions**. **Add vectors to Design** puts editable shapes on the Design tab. One Undo removes them.
+Drag a word to move it, or open **Exact word positions**. Scroll over the picture to zoom in, and drag the background to move around; **Fit** shows everything again. **Add vectors to Design** puts editable shapes on the Design tab. One Undo removes them.
 
 | Setting | What it does |
 |---|---|
@@ -18,7 +18,7 @@ Drag a word to move it, or open **Exact word positions**. **Add vectors to Desig
 | Board width and height | The area to fill. A shape is made as large as this area allows. It starts 5 mm inside the edges of your laser or canvas page. |
 | Tile side | The edge of each square tile. |
 | Font, style, and weight | **Single line** letters are the fastest: the laser traces them once. Press **Use this computer's fonts** to pick an installed font. Fonts, and single line letters with a heavier weight, are filled in by engraving. Weight makes any font lighter or bolder. The font needs plain capital letters and numbers. |
-| Gap | The space between tiles. With a gap of 0, tiles share edges and each edge is cut once, so the tiles arrive as straight cut lines instead of squares. For one solid piece this is **Line width**, the width of the engraved lines; 0 makes them thin scored lines. |
+| Gap between tiles | The space between tiles. With a gap of 0, tiles share edges and each edge is cut once, so the tiles arrive as straight cut lines instead of squares. For one solid piece, the gap is engraved instead of cut: each one is a closed shape that runs up to 1 mm past the cut edge, so the engraving is clean right up to it. A gap of 0 makes thin scored lines. |
 | Cut the shape's outline | Adds the edge of the shape as a cut. It turns on when you pick a shape other than the rectangle. |
 | Add point values | Adds a small number to each tile, using the usual English letter values. |
 

@@ -36,8 +36,9 @@
       <label>Board width <span>mm</span><input id="width" type="number" min="20" max="3000" step="any" value="260"></label>
       <label>Board height <span>mm</span><input id="height" type="number" min="20" max="3000" step="any" value="260"></label>
       <label>Tile side <span>mm</span><input id="tile" type="number" min="5" max="100" step="any" value="18"></label>
-      <label><b id="gapName">Gap</b> <span>mm</span><input id="gap" type="number" min="0" max="30" step="any" value="2"></label>
+      <label>Gap between tiles <span>mm</span><input id="gap" type="number" min="0" max="30" step="any" value="2"></label>
     </div>
+    <p id="gapHint" class="hint" hidden>The gap is engraved, so the piece stays whole. Use 0 for thin scored lines.</p>
     <button id="fit" type="button">Use the biggest tiles that fit</button>
     <label class="check"><input id="outline" type="checkbox"> Cut the shape's outline</label>
     <details>
@@ -46,8 +47,15 @@
     </details>
   </section>
   <section class="previewPanel">
-    <div class="previewHead"><p>Drag a word to move it.</p><span id="count"></span></div>
-    <svg id="preview" role="img" aria-label="Tile layout"></svg>
+    <div class="previewHead"><p>Drag a word to move it. Scroll to zoom, and drag the background to move around.</p><span id="count"></span></div>
+    <div class="picture">
+      <svg id="preview" role="img" aria-label="Tile layout"></svg>
+      <div class="zoom" role="group" aria-label="Zoom">
+        <button id="zoomOut" type="button" aria-label="Zoom out" disabled>−</button>
+        <button id="zoomFit" type="button" disabled>Fit</button>
+        <button id="zoomIn" type="button" aria-label="Zoom in">+</button>
+      </div>
+    </div>
     <p class="power">New layers all start at the same laser power. Lower every layer that only marks the wood before you run the job.</p>
     <div class="bottom"><span id="status" role="status"></span><button id="accept" type="button">Add vectors to Design</button></div>
   </section>

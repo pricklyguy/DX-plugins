@@ -1,8 +1,8 @@
 {
   "name": "cricut-maker",
-  "version": "0.3.2",
+  "version": "0.5.1",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test test/protocol.test.mjs test/session.test.mjs test/job.test.mjs test/design.test.mjs" },
+  "scripts": { "test": "node --test test/protocol.test.mjs test/session.test.mjs test/job.test.mjs test/design.test.mjs test/server.test.mjs" },
   "devDependencies": { "serialport": "^12.0.0" }
 }

@@ -4,9 +4,11 @@
 //         POST cut   { design, confirm }   -> runs ONE cut job; the user must press the machine's Go button
 //         GET  job                         -> state + log of the current/last job
 //         POST cancel                      -> only effective BEFORE the Go press; there is NO software stop once cutting starts.
-import { CricutSession, openCutter } from './lib/session.mjs';
-import { pickShape, designToMatVerts } from './lib/design.mjs';
-import { planJob, runJob } from './lib/runner.mjs';
+import { CricutSession, openCutter } from './lib/session.mjs?v=0.5.1';
+import { designToRings } from './lib/design.mjs?v=0.5.1';
+import { materialFor, materialList } from './lib/materials.mjs?v=0.5.1';
+import { planJob, runJob, readStatus } from './lib/runner.mjs?v=0.5.1';
+import { matBounds } from './lib/job.mjs?v=0.5.1';
 
 const CONFIRM = 'I-AM-AT-THE-MACHINE';
 
@@ -40,6 +42,22 @@ export default async function activate(api) {
     } catch (e) { await disconnect(); ctx.json(500, { ok: false, error: e.message, steps }); }
   });
 
+  // Workflow step 1: open, handshake, read status, close again (read-only; leaves the port free for the cut)
+  api.route('POST', 'check', async (req, res, ctx) => {
+    if (jobRunning()) return ctx.json(409, { ok: false, error: 'a cut is in progress' });
+    await disconnect();
+    let port;
+    try {
+      const sp = await api.serialport();
+      ({ port } = await openCutter(sp));
+      const session = new CricutSession(port, { log: (k, v) => api.log(k, JSON.stringify(v)) });
+      const r = await session.handshake();
+      const s = await readStatus(session);
+      ctx.json(200, { ok: true, serial: r.serial, matLoaded: s.matLoaded, busy: s.busy, status60: s.s60.toString('hex') });
+    } catch (e) { ctx.json(200, { ok: false, error: e.message }); }
+    finally { if (port?.isOpen) await new Promise((r) => port.close(() => r())); }
+  });
+
   api.route('POST', 'read', async (req, res, ctx) => {
     if (!conn?.session.sessionKey) return ctx.json(409, { error: 'not connected' });
     if (jobRunning()) return ctx.json(409, { error: 'a cut is in progress' });
@@ -54,14 +72,18 @@ export default async function activate(api) {
     await disconnect(); ctx.json(200, { ok: true });
   });
 
-  function planFromDesign(design) {
-    const verts = designToMatVerts(design, pickShape(design));
-    const plan = planJob(verts);
-    return { verts, records: plan.recs.length, messages: plan.messages };
+  function planFromDesign(design, { mirror = false, mat = '12x24', material = 'vinyl' } = {}) {
+    materialFor(material); // throws on an unknown material
+    const rings = designToRings(design, { mirror });
+    const bounds = matBounds(mat);
+    const plan = planJob(rings, bounds);
+    return { rings: plan.ordered, bounds, mat, material, records: plan.recs.length, messages: plan.messages };
   }
 
+  api.route('GET', 'materials', async (req, res, ctx) => ctx.json(200, { materials: materialList() }));
+
   api.route('POST', 'plan', async (req, res, ctx) => {
-    try { const { design } = await readBody(ctx); const p = planFromDesign(design); ctx.json(200, { ok: true, ...p }); }
+    try { const body = await readBody(ctx); const p = planFromDesign(body.design, body); ctx.json(200, { ok: true, ...p }); }
     catch (e) { ctx.json(200, { ok: false, error: e.message }); }
   });
 
@@ -83,11 +105,11 @@ export default async function activate(api) {
     if (jobRunning()) return ctx.json(409, { error: 'a cut is already in progress' });
     let body; try { body = await readBody(ctx); } catch { return ctx.json(400, { error: 'bad JSON' }); }
     if (body.confirm !== CONFIRM) return ctx.json(400, { error: 'confirmation missing' });
-    let plan; try { plan = planFromDesign(body.design); } catch (e) { return ctx.json(400, { error: e.message }); }
+    let plan; try { plan = planFromDesign(body.design, body); } catch (e) { return ctx.json(400, { error: e.message }); }
 
     await disconnect(); // the job opens its own connection
     job = { state: 'starting', log: [], error: null, cancel: false };
-    ctx.json(200, { ok: true, verts: plan.verts, records: plan.records }); // answer now; the job runs in the background
+    ctx.json(200, { ok: true, rings: plan.rings, records: plan.records }); // answer now; the job runs in the background
 
     api.setBusy('cutting');
     let port;
@@ -111,7 +133,7 @@ export default async function activate(api) {
           else if (text.startsWith('unload')) job.state = 'unloading';
         }
       };
-      await runJob(session, plan.verts, { log: push, abort: () => job.cancel });
+      await runJob(session, plan.rings, { material: plan.material, bounds: plan.bounds, log: push, abort: () => job.cancel });
       session.disarm();
       job.state = 'done';
     } catch (e) {

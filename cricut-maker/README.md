@@ -1,12 +1,27 @@
 # Cricut Maker (direct USB) — DemonX plugin
 
-Drives a Cricut Maker (USB 20D3:0015) without Design Space. **Status: read-only.** No motion/cut commands exist in this
-version, and `lib/session.mjs` refuses any opcode outside a read-only allowlist.
+Cuts shapes from the open design on a Cricut Maker (USB 20D3:0015) without Design Space.
+**There is no software stop once a cut starts.** Keep a hand by the machine's Pause button or power switch.
+
+## Cutting (v0.5.1)
+The plugin window walks through six steps: check the machine, pick the material and mat, check the preview, load the mat, cut, unload.
+
+- **What gets cut:** the selected shapes, or everything on visible cut layers if nothing is selected. Shapes must be closed. Holes are cut
+  before the outline around them, and the preview numbers show the cut order.
+- **Material:** Regular Vinyl only, because it is the only one captured from Design Space. Others go in `lib/materials.mjs` once captured.
+- **Mat:** 12 x 24 in (default) or 12 x 12 in, with a 0.25 in margin.
+- **Mirror:** flips the whole layout for iron-on.
+- **Limit:** 2000 path records per job.
+
+**Not yet verified on a machine:** several outlines or holes in one job, and paths over 269 records. Supervise the first ones, using scrap.
+The plugin also stops following a cut after 240 seconds and sends its end-of-job commands then, so keep jobs shorter than 4 minutes.
+
+## Files
 
 - `lib/protocol.mjs` framing, 8-bit checksum, AES-256-ECB (node:crypto), c7 session-key derivation
-- `lib/session.mjs` handshake + request/response, read-only guard
-- `lib/keys.mjs` per-device wrapping key K (known only for serial Q040521I1232; K's serial-patch rule is **unconfirmed**,
-  so a different unit needs its K captured with the Frida hook in the protocol notes)
+- `lib/session.mjs` handshake + request/response; blocks every motion command until a cut is armed
+- `lib/keys.mjs` wrapping key K. The same key works on two different Makers, so it is not per-device
+- `lib/materials.mjs` material settings captured from Design Space
 - `test/` offline validation against captured vectors + simulated cutter: `npm test`
 - `tools/probe.mjs` standalone live probe: `npm i && node tools/probe.mjs` (close Design Space first)
 
@@ -17,7 +32,10 @@ device replies carry the inner length byte-swapped (`09 00`).
 Install: copy this folder (or a zip with `plugin.json` at top) into DemonX's plugins folder, `npm install` for none at runtime
 (DemonX supplies `serialport`).
 
-## Status (2026-11-22)
+# History
+The notes below describe older versions; limits listed there may no longer apply.
+
+## First connection (2026-11-22)
 Proven live on a Maker (serial Q040521I1232) both via `tools/probe.mjs` and inside DemonX Design (Settings > Plugins, zip install):
 full plaintext handshake, c7 key unwrap, authenticated encrypted reads (`60`, `73`, `a0 00 d0/d4`). Read-only only.
 Finding: the c7 reply only unwraps under K if registers `a0 00 a3/9b/11/65/66` were read first (as Design Space does).
@@ -30,7 +48,8 @@ tick the safety checklist, press **Start cut**, then press the machine's flashin
 are refused), inside a 12 x 12 in area. There is NO software stop once the path is sent: use the machine's Pause button or power switch.
 Command-line equivalents: `node tools/cut.mjs --plan|--dry|--go --square 1`.
 
-After updating the plugin, **restart DemonX**: it keeps the old server modules loaded until then (a stale `session.arm is not a function` error is the symptom).
+Updating from 0.3.2 or older: if you see a `session.arm is not a function` error, restart DemonX. Newer versions put the version number on every
+import in `server.mjs` and `lib/` (`?v=0.5.1`) so updated modules load fresh. Change all of them with each release; `npm test` checks this.
 
 ## v0.3.0 - circles and curves (2026-11-22)
 Decoded from a Design Space 1.5 in circle capture (`test/circle-vectors.json`): a long path is split into messages of up to 56 records

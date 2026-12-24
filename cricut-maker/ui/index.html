@@ -2,96 +2,141 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cricut Maker</title>
 <style>
-  :root { --bg:#1b1b1f; --fg:#e6e6e6; --mut:#9aa; --acc:#22b8cf; --warn:#e0b050; --bad:#ef6a6a; --ok:#58c878; --card:#24242a; }
+  :root { --bg:#1b1b1f; --fg:#e6e6e6; --mut:#9aa; --acc:#22b8cf; --warn:#e0b050; --bad:#ef6a6a; --ok:#58c878; --card:#24242a; --line:#3a3a42; }
   body { font:14px system-ui,sans-serif; margin:0; background:var(--bg); color:var(--fg); }
-  main { display:grid; grid-template-columns: minmax(260px,360px) 1fr; gap:16px; padding:16px; }
-  @media (max-width:760px){ main{grid-template-columns:1fr} }
-  h2 { margin:0 0 8px; font-size:16px } h3 { margin:14px 0 6px; font-size:13px; color:var(--mut); text-transform:uppercase; letter-spacing:.05em }
+  main { display:grid; grid-template-columns: minmax(300px,400px) 1fr; gap:16px; padding:16px; }
+  @media (max-width:800px){ main{grid-template-columns:1fr} }
+  h2 { margin:0 0 10px; font-size:16px } h3 { margin:0 0 6px; font-size:13px; color:var(--mut); text-transform:uppercase; letter-spacing:.05em }
   .card { background:var(--card); border-radius:8px; padding:12px }
+  .step { border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin:0 0 10px; opacity:.55 }
+  .step.active { opacity:1; border-color:var(--acc) } .step.done { opacity:.9 }
+  .step .hd { display:flex; align-items:center; gap:8px; font-weight:600; margin-bottom:6px }
+  .num { width:22px; height:22px; border-radius:50%; background:#33333b; display:inline-flex; align-items:center; justify-content:center; font-size:12px }
+  .step.active .num { background:var(--acc); color:#06212a } .step.done .num { background:var(--ok); color:#082a10 }
   button { padding:7px 12px; margin:4px 6px 4px 0; border-radius:6px; border:1px solid #444; background:#33333b; color:var(--fg); cursor:pointer }
   button.primary { background:var(--acc); color:#06212a; border-color:var(--acc); font-weight:600 }
-  button.danger { background:var(--bad); color:#2a0808; border-color:var(--bad); font-weight:600 }
   button:disabled { opacity:.4; cursor:not-allowed }
+  select { padding:4px; background:#33333b; color:var(--fg); border:1px solid #444; border-radius:4px }
   label { display:block; margin:6px 0 } .mut { color:var(--mut) } .warn { color:var(--warn) } .bad { color:var(--bad) } .ok { color:var(--ok) }
-  pre { background:#111; padding:8px; border-radius:6px; overflow:auto; max-height:200px; font-size:12px; margin:6px 0 0 }
+  pre { background:#111; padding:8px; border-radius:6px; overflow:auto; max-height:220px; font-size:12px; margin:6px 0 0 }
   svg { width:100%; max-width:520px; background:#2d2d34; border-radius:6px; display:block }
   #big { font-size:18px; font-weight:600; margin:8px 0 }
+  details summary { cursor:pointer; color:var(--mut) }
 </style></head>
 <body><main>
   <section>
     <div class="card">
       <h2>Cricut Maker</h2>
-      <div id="shapeInfo" class="mut">Waiting for the design…</div>
-      <div id="planInfo" class="mut"></div>
-      <button id="refresh">Refresh design</button>
-      <h3>Before you cut</h3>
-      <label><input type="checkbox" id="c1"> Cricut Design Space is closed</label>
-      <label><input type="checkbox" id="c2"> Material is on the mat and the mat is loaded</label>
-      <label><input type="checkbox" id="c3"> Blade is in Clamp B, Clamp A is empty</label>
-      <label><input type="checkbox" id="c4"> My hand is by Pause / the power switch. <b>The cut cannot be stopped from here.</b></label>
-      <button id="cut" class="primary" disabled>Start cut</button>
-      <button id="cancel" disabled>Cancel (before Go only)</button>
-      <div id="big"></div>
-      <div id="msg" class="mut"></div>
-    </div>
-    <div class="card" style="margin-top:12px">
-      <h3 style="margin-top:0">Connection test (read-only)</h3>
-      <button id="connect">Connect &amp; handshake</button>
-      <button id="disc" disabled>Disconnect</button>
-      <button id="close">Close</button>
-      <pre id="out">Not connected.</pre>
+
+      <div class="step" id="s1"><div class="hd"><span class="num">1</span> Connect the machine</div>
+        <div class="mut">Close Cricut Design Space, turn the Maker on and plug in USB.</div>
+        <button id="check" class="primary">Check machine</button>
+        <div id="checkInfo" class="mut"></div>
+      </div>
+
+      <div class="step" id="s2"><div class="hd"><span class="num">2</span> Material and mat</div>
+        <label>Material <select id="material"></select></label>
+        <div id="matInfo" class="mut"></div>
+        <label>Mat <select id="matsel"><option value="12x24">12 × 24 in</option><option value="12x12">12 × 12 in</option></select></label>
+        <label><input type="checkbox" id="mirror"> Mirror (iron-on)</label>
+      </div>
+
+      <div class="step" id="s3"><div class="hd"><span class="num">3</span> Check the preview</div>
+        <div id="shapeInfo" class="mut">Waiting for the design…</div>
+        <div id="planInfo" class="mut"></div>
+        <button id="refresh">Refresh design</button>
+      </div>
+
+      <div class="step" id="s4"><div class="hd"><span class="num">4</span> Load the mat</div>
+        <label><input type="checkbox" id="c2"> Material is on the mat, and the mat is loaded (press Load/Unload)</label>
+        <label><input type="checkbox" id="c3"> <span id="bladeLbl">Fine-Point Blade</span> is in Clamp B</label>
+        <label><input type="checkbox" id="c4"> My hand is by Pause / the power switch. <b>The cut cannot be stopped from here.</b></label>
+      </div>
+
+      <div class="step" id="s5"><div class="hd"><span class="num">5</span> Cut</div>
+        <button id="cut" class="primary" disabled>Start cut</button>
+        <button id="cancel" disabled>Cancel (before Go only)</button>
+        <div id="big"></div>
+        <div id="msg" class="mut"></div>
+      </div>
+
+      <div class="step" id="s6"><div class="hd"><span class="num">6</span> Unload</div>
+        <div class="mut">When the cut is done, press the flashing Load/Unload button, then peel the material from the mat.</div>
+        <button id="again" disabled>Cut another</button>
+      </div>
+
+      <details style="margin-top:8px"><summary>Connection test (read-only)</summary>
+        <button id="connect">Connect &amp; handshake</button>
+        <button id="disc" disabled>Disconnect</button>
+        <pre id="out">Not connected.</pre>
+      </details>
+      <button id="close" style="margin-top:8px">Close</button>
     </div>
   </section>
   <section>
     <div class="card">
-      <h3 style="margin-top:0">Mat preview (12 × 12 in cutting area)</h3>
-      <svg id="mat" viewBox="-0.5 -0.5 13 13"></svg>
-      <div class="mut" style="margin-top:6px">Position on the mat = design position + 0.25 in margin (checked on the real machine). Top-left of the page is the mat's top-left.</div>
+      <h3>Mat preview</h3>
+      <svg id="mat" viewBox="-0.5 -0.5 13 25"></svg>
+      <div class="mut" style="margin-top:6px">Position on the mat = design position + 0.25 in margin. Top-left of the page is the mat's top-left. Holes are cut before the outline around them.</div>
     </div>
-    <div class="card" style="margin-top:12px"><h3 style="margin-top:0">Job log</h3><pre id="log"></pre></div>
+    <div class="card" style="margin-top:12px"><h3>Job log</h3><pre id="log"></pre></div>
   </section>
 </main>
 <script>
   const base = '/api/plugins/cricut-maker/x/';
   const $ = (id) => document.getElementById(id);
   const CONFIRM = 'I-AM-AT-THE-MACHINE';
-  let design = null, planOk = false, jobState = 'idle';
+  let design = null, planOk = false, jobState = 'idle', machineOk = false, materials = [];
   const call = async (p, body) => (await fetch(base + p, body !== undefined ? { method: 'POST', body: JSON.stringify(body) } : {})).json();
   const show = (v) => { $('out').textContent = typeof v === 'string' ? v : JSON.stringify(v, null, 2); };
+  const store = (k, v) => { try { localStorage.setItem('cricut-maker-' + k, v); } catch {} };
+  const load = (k) => { try { return localStorage.getItem('cricut-maker-' + k); } catch { return null; } };
 
-  function drawMat(verts) {
+  function drawMat(rings) {
     const NS = 'http://www.w3.org/2000/svg';
-    const svg = $('mat'); svg.innerHTML = '';
+    const H = $('matsel').value === '12x12' ? 12 : 24;
+    const svg = $('mat'); svg.innerHTML = ''; svg.setAttribute('viewBox', `-0.5 -0.5 13 ${H + 1}`);
     const el = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); svg.appendChild(e); return e; };
-    el('rect', { x: 0, y: 0, width: 12, height: 12, fill: '#1c1c20', stroke: '#667', 'stroke-width': 0.04 });
-    el('rect', { x: 0.25, y: 0.25, width: 11.5, height: 11.5, fill: 'none', stroke: '#445', 'stroke-width': 0.03, 'stroke-dasharray': '0.2 0.2' });
-    for (let i = 1; i < 12; i++) { el('line', { x1: i, y1: 0, x2: i, y2: 12, stroke: '#2f2f36', 'stroke-width': 0.02 }); el('line', { x1: 0, y1: i, x2: 12, y2: i, stroke: '#2f2f36', 'stroke-width': 0.02 }); }
-    if (verts) el('polygon', { points: verts.map((v) => v.join(',')).join(' '), fill: 'rgba(34,184,207,.25)', stroke: '#22b8cf', 'stroke-width': 0.05 });
+    el('rect', { x: 0, y: 0, width: 12, height: H, fill: '#1c1c20', stroke: '#667', 'stroke-width': 0.04 });
+    el('rect', { x: 0.25, y: 0.25, width: 11.5, height: H - 0.5, fill: 'none', stroke: '#445', 'stroke-width': 0.03, 'stroke-dasharray': '0.2 0.2' });
+    for (let i = 1; i < 12; i++) el('line', { x1: i, y1: 0, x2: i, y2: H, stroke: '#2f2f36', 'stroke-width': 0.02 });
+    for (let i = 1; i < H; i++) el('line', { x1: 0, y1: i, x2: 12, y2: i, stroke: '#2f2f36', 'stroke-width': 0.02 });
+    if (rings?.length) {
+      const d = rings.map((r) => 'M' + r.map((v) => v.join(',')).join('L') + 'Z').join(' ');
+      el('path', { d, 'fill-rule': 'evenodd', fill: 'rgba(34,184,207,.25)', stroke: '#22b8cf', 'stroke-width': 0.05 });
+      rings.forEach((r, i) => { const t = el('text', { x: r[0][0] + 0.08, y: r[0][1] - 0.08, 'font-size': 0.35, fill: '#e0b050' }); t.textContent = String(i + 1); });
+    }
   }
 
   async function replan() {
     $('planInfo').textContent = ''; planOk = false; drawMat(null);
     if (!design) { $('shapeInfo').textContent = 'Waiting for the design…'; update(); return; }
-    $('shapeInfo').textContent = `${design.name ?? 'Design'} — page ${design.page?.width}×${design.page?.height} mm, ${design.shapes?.length ?? 0} shape(s)`;
-    const r = await call('plan', { design });
+    $('shapeInfo').textContent = `${design.name ?? 'Design'}: page ${design.page?.width?.toFixed?.(0)}×${design.page?.height?.toFixed?.(0)} mm, ${design.shapes?.length ?? 0} shape(s)`;
+    const r = await call('plan', { design, mirror: $('mirror').checked, mat: $('matsel').value, material: $('material').value });
     if (r.ok) {
-      planOk = true; drawMat(r.verts);
-      const xs = r.verts.map((v) => v[0]), ys = r.verts.map((v) => v[1]);
-      $('planInfo').innerHTML = `<span class="ok">Ready:</span> ${r.verts.length} outline points, ${r.records} path records in ${r.messages} message(s). Mat position x ${Math.min(...xs).toFixed(2)}–${Math.max(...xs).toFixed(2)} in, y ${Math.min(...ys).toFixed(2)}–${Math.max(...ys).toFixed(2)} in.`;
+      planOk = true; drawMat(r.rings);
+      const pts = r.rings.flat(), xs = pts.map((v) => v[0]), ys = pts.map((v) => v[1]);
+      $('planInfo').innerHTML = `<span class="ok">Ready:</span> ${r.rings.length} outline(s), ${r.records} path records in ${r.messages} message(s). On the mat: x ${Math.min(...xs).toFixed(2)}–${Math.max(...xs).toFixed(2)} in, y ${Math.min(...ys).toFixed(2)}–${Math.max(...ys).toFixed(2)} in. Numbers show the cut order.`;
     } else $('planInfo').innerHTML = `<span class="bad">Cannot cut this yet:</span> ${r.error}`;
     update();
   }
 
+  function setStep(id, state) { $(id).classList.toggle('active', state === 'active'); $(id).classList.toggle('done', state === 'done'); }
   function update() {
-    const checks = ['c1', 'c2', 'c3', 'c4'].every((i) => $(i).checked);
+    const checks = ['c2', 'c3', 'c4'].every((i) => $(i).checked);
     const running = !['idle', 'done', 'error', 'cancelled'].includes(jobState);
-    $('cut').disabled = !(planOk && checks && !running);
+    const finished = jobState === 'done' || jobState === 'unloading';
+    $('cut').disabled = !(planOk && checks && !running && materials.length);
     $('cancel').disabled = jobState !== 'waiting-go';
+    $('again').disabled = !(jobState === 'done' || jobState === 'error' || jobState === 'cancelled');
+    $('check').disabled = running;
     ['connect', 'disc'].forEach((i) => { $(i).disabled = running || (i === 'disc' && $('disc').dataset.on !== '1'); });
+    const cur = finished ? 6 : running ? 5 : !machineOk ? 1 : !materials.length ? 2 : !planOk ? 3 : !checks ? 4 : 5;
+    for (let n = 1; n <= 6; n++) setStep('s' + n, n < cur ? 'done' : n === cur ? 'active' : '');
   }
 
   const BIG = { starting: 'Starting…', connecting: 'Connecting to the machine…', 'waiting-go': '👉 Press the flashing GO button on the machine', preparing: 'Machine is preparing (calibration move)…',
-    approach: 'Moving to the start…', cutting: '✂ Cutting — use Pause / power to stop', finishing: 'Finishing… head returning home', unloading: '✔ Cut complete. Press the flashing Load/Unload button to release the mat', done: 'Done. Press Load/Unload to release the mat.', error: 'Stopped with an error', cancelled: 'Cancelled before cutting' };
+    approach: 'Moving to the start…', cutting: '✂ Cutting. Use Pause / power to stop', finishing: 'Finishing… head returning home', unloading: '✔ Cut complete. Press the flashing Load/Unload button to release the mat', done: 'Done. Unload the mat.', error: 'Stopped with an error', cancelled: 'Cancelled before cutting' };
   async function poll() {
     try {
       const j = await call('job');
@@ -105,20 +150,45 @@
   }
   setInterval(poll, 600);
 
+  $('check').onclick = async () => {
+    $('checkInfo').textContent = 'Checking…'; $('checkInfo').className = 'mut';
+    const r = await call('check', {});
+    machineOk = !!r.ok;
+    if (r.ok) { $('checkInfo').innerHTML = `<span class="ok">Connected:</span> Maker ${r.serial}. ${r.matLoaded ? 'A mat is loaded.' : 'No mat loaded yet.'}${r.busy ? ' <span class="warn">Machine is busy.</span>' : ''}`; $('c2').checked = false; }
+    else { $('checkInfo').innerHTML = `<span class="bad">${r.error}</span>`; }
+    update();
+  };
+  $('material').onchange = () => { store('material', $('material').value); showMaterial(); replan(); };
+  function showMaterial() {
+    const m = materials.find((x) => x.key === $('material').value);
+    $('bladeLbl').textContent = m?.blade ?? 'Blade';
+    $('matInfo').textContent = materials.length < 2 ? 'More materials appear here as their settings are captured from Design Space.' : '';
+  }
   $('cut').onclick = async () => {
     $('cut').disabled = true;
-    const r = await call('cut', { design, confirm: CONFIRM });
+    const r = await call('cut', { design, mirror: $('mirror').checked, mat: $('matsel').value, material: $('material').value, confirm: CONFIRM });
     if (r.error) { $('msg').textContent = r.error; $('msg').className = 'bad'; }
-    ['c1', 'c2', 'c3', 'c4'].forEach((i) => ($(i).checked = false));
+    ['c2', 'c3', 'c4'].forEach((i) => ($(i).checked = false));
     poll();
   };
+  $('again').onclick = async () => { await call('reset', {}); jobState = 'idle'; $('big').textContent = ''; $('msg').textContent = ''; update(); };
   $('cancel').onclick = async () => { const r = await call('cancel', {}); $('msg').textContent = r.note || r.error || ''; };
-  $('connect').onclick = async () => { show('Connecting…'); const r = await call('connect', {}); show(r); $('disc').dataset.on = r.ok ? '1' : '0'; update(); };
+  $('connect').onclick = async () => { show('Connecting…'); const r = await call('connect', {}); show(r); $('disc').dataset.on = r.ok ? '1' : '0'; if (r.ok) machineOk = true; update(); };
   $('disc').onclick = async () => { show(await call('disconnect', {})); $('disc').dataset.on = '0'; update(); };
   $('close').onclick = () => parent.postMessage({ type: 'demonx:close' }, location.origin);
-  ['c1', 'c2', 'c3', 'c4'].forEach((i) => ($(i).onchange = update));
+  ['c2', 'c3', 'c4'].forEach((i) => ($(i).onchange = update));
+  $('mirror').onchange = replan;
+  $('matsel').onchange = () => { store('mat', $('matsel').value); replan(); };
+  { const m = load('mat'); if (m === '12x12' || m === '12x24') $('matsel').value = m; }
   $('refresh').onclick = () => parent.postMessage({ type: 'demonx:get-design' }, location.origin);
   window.addEventListener('message', (e) => { if (e.origin !== location.origin || e.data?.type !== 'demonx:design') return; design = e.data; replan(); });
-  parent.postMessage({ type: 'demonx:get-design' }, location.origin);
-  drawMat(null); update(); call('reset', {}).then(poll);
+
+  (async () => {
+    try { materials = (await call('materials')).materials ?? []; } catch { materials = []; }
+    $('material').innerHTML = materials.map((m) => `<option value="${m.key}">${m.label}</option>`).join('');
+    const saved = load('material'); if (materials.some((m) => m.key === saved)) $('material').value = saved;
+    showMaterial();
+    parent.postMessage({ type: 'demonx:get-design' }, location.origin);
+    drawMat(null); update(); call('reset', {}).then(poll);
+  })();
 </script></body></html>

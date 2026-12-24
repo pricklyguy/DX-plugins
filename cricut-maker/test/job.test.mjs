@@ -45,7 +45,7 @@ test('constants: pressure table is 46 bytes, calibration writes unchanged', () =
 
 test('oversize path and out-of-bounds vertices are refused', () => {
   assert.throws(() => pathPlaintext(new Array(60).fill([1, 1, 0])), /at most 56/);
-  assert.throws(() => pathChunks(new Array(401).fill([1, 1, 0])), /limit is 400/);
+  assert.throws(() => pathChunks(new Array(2001).fill([1, 1, 0])), /limit is 2000/);
   assert.throws(() => checkBounds([[0.1, 0.5]]), /outside/);
   assert.throws(() => checkBounds([[5, 12.5]]), /outside/);
 });

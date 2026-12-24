@@ -1,7 +1,8 @@
 // Cut runner: replays Design Space's job sequence with our own path. MOTION. The caller must arm the session first.
 // Sequence (from 1in_square.pcapng):  b9, f0 08 (~7 s), ea | 22, 30, 31, 37, 3e, a1 x4, 3f, 21, 22 | 76 approach, 21, 43 path |
 // poll 60/73 until idle | 22, 21, 43 footer, 22.   There is NO known abort command: once the path is sent the machine finishes it.
-import { JOB, pathRecords, pathChunks, encryptPath, approachFromRecs, checkBounds } from './job.mjs';
+import { JOB, pathChunks, encryptPath, approachFromRecs, checkBounds, orderRings, jobRecords } from './job.mjs?v=0.5.1';
+import { materialFor } from './materials.mjs?v=0.5.1';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hx = (b) => b.toString('hex');
@@ -13,11 +14,14 @@ export async function readStatus(session) {
 }
 
 /** Validate a job without touching the machine. Returns what would be sent. */
-export function planJob(verts, bounds) {
-  checkBounds(verts, bounds);
-  const recs = pathRecords(verts);
+export function planJob(rings, bounds) {
+  if (rings.length && typeof rings[0][0] === 'number') rings = [rings]; // one outline given as a vertex list
+  if (!rings.length) throw new Error('nothing to cut');
+  for (const r of rings) checkBounds(r, bounds);
+  const ordered = orderRings(rings);
+  const recs = jobRecords(ordered);
   const messages = pathChunks(recs).length; // throws if too long
-  return { recs, messages, approach: approachFromRecs(recs) };
+  return { recs, messages, ordered, approach: approachFromRecs(recs) };
 }
 
 /**
@@ -74,8 +78,10 @@ export async function runJob(session, verts, opts = {}) {
   finally { if (session.armed) await restoreLights(session, opts.log); }
 }
 
-async function runJobInner(session, verts, { dry = false, log = () => {}, bounds, requireGo = true, acceptPressureAck = false, abort = () => false, unloadWaitMs = 120000 } = {}) {
+async function runJobInner(session, verts, { material = 'vinyl', dry = false, log = () => {}, bounds, requireGo = true, acceptPressureAck = false, abort = () => false, unloadWaitMs = 120000 } = {}) {
   const { recs, approach } = planJob(verts, bounds);
+  const mat = materialFor(material);
+  log('material', mat.label);
   let st = await readStatus(session);
   for (let i = 0; i < 80 && st.busy; i++) { if (i === 0) log('phase', 'machine busy, waiting up to 20 s for idle'); await sleep(250); st = await readStatus(session); }
   log('status', { s60: hx(st.s60), s73: hx(st.s73) });
@@ -94,8 +100,8 @@ async function runJobInner(session, verts, { dry = false, log = () => {}, bounds
   log('phase', 'setup');
   await send('22', Buffer.from([0x22, 0, 0, 0]));
   await settle(session, { log, label: ' (after prelude)' });
-  await send('30', JOB.config30);
-  const ack31 = await send('31', JOB.pressure31);
+  await send('30', mat.config30);
+  const ack31 = await send('31', mat.pressure31);
   if (!ack31.equals(JOB.pressureAck)) {
     log('WARNING', `pressure table ack ${hx(ack31)} differs from Design Space's ${hx(JOB.pressureAck)}`);
     if (!dry && !acceptPressureAck) throw new Error('pressure table was not acknowledged like Design Space; refusing to cut (use --accept-pressure-ack if you have checked the Smart Set dial and blade)');

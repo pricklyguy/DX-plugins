@@ -1,6 +1,6 @@
 // Cut-job building for the Cricut Maker, reverse-engineered from Design Space captures (2in hexagon, 1in square, 1.5in circle).
 // Offline and pure: nothing here talks to the machine. All coordinates are MAT inches (design position + 0.25in margin).
-import { BLOCK, checksum8, frameEncrypted, aesEcbEncrypt } from './protocol.mjs';
+import { BLOCK, checksum8, frameEncrypted, aesEcbEncrypt } from './protocol.mjs?v=0.5.1';
 
 const MM = 1 / 25.4;
 export const CORNER_R = 0.4 * MM;        // blade swivel arc radius: 0.4 mm (matches all captures)
@@ -10,7 +10,7 @@ export const ARC_STEP_DEG = 15;          // corner arcs sweep in 15 degree steps
 export const CORNER_DEG = 12;            // a turn sharper than this is a corner (swivel arc); gentler turns are plain curve points
 export const CURVE_TOL_MM = 0.01;        // max chord error when thinning dense curve points (0.01 mm is 10x finer than the blade; Design Space used ~0.0016 mm)
 export const CHUNK_RECORDS = 56;         // records per 0x43 message: 56 fills one 512-byte frame exactly, as Design Space does
-export const MAX_RECORDS = 400;          // whole path; only 269 records (1.5in circle, 5 messages) are verified on the machine so far
+export const MAX_RECORDS = 2000;         // whole job; longest verified on the machine: 269 records (1.5in circle, 5 messages). Longer is UNVERIFIED (see HARDWARE-NOTES.md)
 
 const f32 = (v) => { const b = Buffer.alloc(4); b.writeFloatLE(v, 0); return b; };
 const turnDeg = (din, dout) => Math.abs(Math.atan2(din[0] * dout[1] - din[1] * dout[0], din[0] * dout[0] + din[1] * dout[1])) * 180 / Math.PI;
@@ -136,6 +136,13 @@ export function approachFromRecs(recs) {
   return Buffer.concat([Buffer.from([0x76]), f32((0.125 * dx) / l), f32(uy === 0 ? -0 : uy)]);
 }
 
+/** Mats: the cutting area is the mat minus a 0.25 in margin. All cuts so far used the 12x24 mat (plugin default); 12x12 only tightens the bound. */
+export const MATS = { '12x12': { w: 12, h: 12 }, '12x24': { w: 12, h: 24 } };
+export function matBounds(mat = '12x24') {
+  const m = MATS[mat]; if (!m) throw new Error(`unknown mat ${mat}; choose one of ${Object.keys(MATS).join(', ')}`);
+  return { minX: 0.25, minY: 0.25, maxX: m.w - 0.25, maxY: m.h - 0.25 };
+}
+
 /** Vertices must lie inside the cutting area (mat inches). Default is a conservative 12 x 12 in area with 0.25in margin. */
 export function checkBounds(verts, { minX = 0.25, minY = 0.25, maxX = 11.75, maxY = 11.75 } = {}) {
   for (const [x, y] of verts) if (!(x >= minX - 1e-6 && x <= maxX && y >= minY - 1e-6 && y <= maxY)) throw new Error(`vertex (${x.toFixed(3)}, ${y.toFixed(3)}) is outside the allowed ${minX}-${maxX} x ${minY}-${maxY} in area`);
@@ -155,3 +162,44 @@ export const JOB = {
 
 /** The exact job opcodes the runner may send. Everything else stays blocked even when armed. */
 export const JOB_OPS = new Set([0x22, 0x21, 0x30, 0x31, 0x37, 0x3e, 0xa1, 0x3f, 0x76, 0x43, 0xb9, 0xf0, 0xea, 0x78, 0x68, 0x71]); // 78/68/71 = button-LED and event-ack commands (no motion)
+
+// ---- several outlines in one job (v0.5) ----------------------------------------------------------------------
+// Tag meaning, from the Explore captures (donut, text) where the wire tag of record i is the Maker-view tag of record i-1:
+// a record's tag says how the head travels to the NEXT record: 0 = cut, 2 = blade up (move). A single outline ends
+// [oc,2],[oc,0]. To chain outlines, the last record of every outline but the final one becomes tag 2, so the head
+// lifts and travels to the next outline's start. UNVERIFIED on the Maker until a multi-outline cut is checked.
+export function pointInRing(p, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > p[1]) !== (yj > p[1]) && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+const ringArea = (r) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+
+/** Cut order like Design Space: inner outlines (holes, pieces inside pieces) before the outline around them, then nearest neighbour. */
+export function orderRings(rings, from = [0.25, 0.25]) {
+  const info = rings.map((r, i) => ({ r, depth: rings.filter((o, j) => j !== i && ringArea(o) > ringArea(r) && pointInRing(r[0], o)).length }));
+  const out = []; let pos = from;
+  for (let d = Math.max(0, ...info.map((x) => x.depth)); d >= 0; d--) {
+    const left = info.filter((x) => x.depth === d);
+    while (left.length) {
+      let best = 0, bd = Infinity;
+      left.forEach((x, k) => { const dd = Math.hypot(x.r[0][0] - pos[0], x.r[0][1] - pos[1]); if (dd < bd) { bd = dd; best = k; } });
+      const [x] = left.splice(best, 1); out.push(x.r); pos = x.r[0];
+    }
+  }
+  return out;
+}
+
+/** Ordered rings -> one record list for the whole job. */
+export function jobRecords(rings, opts = {}) {
+  const recs = [];
+  rings.forEach((r, i) => {
+    const rr = pathRecords(r, opts);
+    if (i < rings.length - 1) rr[rr.length - 1] = [rr[rr.length - 1][0], rr[rr.length - 1][1], 2];
+    recs.push(...rr);
+  });
+  return recs;
+}

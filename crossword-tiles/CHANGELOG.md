@@ -3,6 +3,7 @@
 ## 0.3.1
 
 - One solid piece: the engraved gaps now run slightly past the cut edge. Their ends used to lie exactly under the outline, which made them look like open lines and could leave the edge unengraved.
+- Zoom in the picture with the mouse wheel or the buttons, and drag the background to move around.
 - **Gap between tiles** has the same name in every layout and updates as you type.
 
 ## 0.3.0

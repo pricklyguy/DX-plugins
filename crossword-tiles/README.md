@@ -10,7 +10,7 @@ Then pick a **shape** to arrange the names in: rectangle, heart, circle, oval, h
 
 Press **Use the biggest tiles that fit** to fill the shape. If the names do not fit when you change something else, the plugin makes the tiles smaller and tells you.
 
-Drag a word to move it, or open **Exact word positions**. **Add vectors to Design** puts editable shapes on the Design tab. One Undo removes them.
+Drag a word to move it, or open **Exact word positions**. Scroll over the picture to zoom in, and drag the background to move around; **Fit** shows everything again. **Add vectors to Design** puts editable shapes on the Design tab. One Undo removes them.
 
 | Setting | What it does |
 |---|---|

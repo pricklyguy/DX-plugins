@@ -47,8 +47,15 @@
     </details>
   </section>
   <section class="previewPanel">
-    <div class="previewHead"><p>Drag a word to move it.</p><span id="count"></span></div>
-    <svg id="preview" role="img" aria-label="Tile layout"></svg>
+    <div class="previewHead"><p>Drag a word to move it. Scroll to zoom, and drag the background to move around.</p><span id="count"></span></div>
+    <div class="picture">
+      <svg id="preview" role="img" aria-label="Tile layout"></svg>
+      <div class="zoom" role="group" aria-label="Zoom">
+        <button id="zoomOut" type="button" aria-label="Zoom out" disabled>−</button>
+        <button id="zoomFit" type="button" disabled>Fit</button>
+        <button id="zoomIn" type="button" aria-label="Zoom in">+</button>
+      </div>
+    </div>
     <p class="power">New layers all start at the same laser power. Lower every layer that only marks the wood before you run the job.</p>
     <div class="bottom"><span id="status" role="status"></span><button id="accept" type="button">Add vectors to Design</button></div>
   </section>

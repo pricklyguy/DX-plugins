@@ -103,7 +103,7 @@ function draw() {
 }
 
 function wordControls() {
-  $('gapName').textContent = mode() === 'solid' ? 'Line width' : 'Gap';
+  $('gapHint').hidden = mode() !== 'solid';
   $('wordList').replaceChildren();
   if (!settings || !words.length) return;
   const loose = mode() === 'tiles';
@@ -265,7 +265,8 @@ $('fit').onclick = () => {
 };
 $('arrange').onclick = () => { seed++; arrange(); };
 $('names').oninput = () => { failure = ''; notice = ''; try { settings = readSettings(); } catch (error) { failure = error.message; } draw(); save(); };
-for (const id of ['tile', 'gap']) $(id).onchange = () => resize(false);
+$('tile').onchange = () => resize(false);
+$('gap').oninput = () => resize(false);
 for (const id of ['width', 'height']) $(id).onchange = () => { boardEdited = true; resize(); };
 for (const id of ['modeCrossword', 'modeSolid', 'modeTiles']) $(id).onchange = () => arrange();
 for (const id of ['outline', 'points']) $(id).onchange = () => { draw(); save(); };

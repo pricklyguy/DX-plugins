@@ -1,5 +1,10 @@
 # Crossword tiles: changes
 
+## 0.3.1
+
+- One solid piece: the engraved gaps now run slightly past the cut edge. Their ends used to lie exactly under the outline, which made them look like open lines and could leave the edge unengraved.
+- **Gap between tiles** has the same name in every layout and updates as you type.
+
 ## 0.3.0
 
 - One solid piece: the whole crossword cut as a single piece of wood, with engraved lines where the tiles meet.

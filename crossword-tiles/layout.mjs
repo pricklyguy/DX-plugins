@@ -325,9 +325,10 @@ function sharedEdges(cells) {
 /**
  * All the tiles as solid wood. Neighbors are joined across their gap, so only the outside and the enclosed openings are cut.
  * `pieces` holds each piece's outer edge followed by its openings; `lines` marks where the tiles meet, as wide as the gap.
+ * `overrun` lets those lines run past the cut edge into the waste, so they are clean right up to it.
  * Everything is in mm from the top left tile's corner, with Y down.
  */
-export function solidPiece(cells, { tile, gap }) {
+export function solidPiece(cells, { tile, gap }, overrun = 0) {
   const pitch = tile + gap, has = (x, y) => cells.has(`${x},${y}`);
   const lines = [], solid = new Set();
   const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
@@ -335,8 +336,10 @@ export function solidPiece(cells, { tile, gap }) {
   for (const { x, y } of cells.values()) {
     const left = x * pitch, top = y * pitch, right = left + tile, bottom = top + tile;
     solid.add(`${2 * x},${2 * y}`);
-    if (has(x + 1, y)) { solid.add(`${2 * x + 1},${2 * y}`); lines.push(gap ? rect(right, top, right + gap, bottom) : [[right, top], [right, bottom]]); }
-    if (has(x, y + 1)) { solid.add(`${2 * x},${2 * y + 1}`); lines.push(gap ? rect(left, bottom, right, bottom + gap) : [[left, bottom], [right, bottom]]); }
+    // Where four tiles meet, the line ends at the square between them instead of at a cut edge.
+    const four = (dx, dy) => has(x + dx, y) && has(x, y + dy) && has(x + dx, y + dy), end = (dx, dy) => gap && !four(dx, dy) ? overrun : 0;
+    if (has(x + 1, y)) { solid.add(`${2 * x + 1},${2 * y}`); lines.push(gap ? rect(right, top - end(1, -1), right + gap, bottom + end(1, 1)) : [[right, top], [right, bottom]]); }
+    if (has(x, y + 1)) { solid.add(`${2 * x},${2 * y + 1}`); lines.push(gap ? rect(left - end(-1, 1), bottom, right + end(1, 1), bottom + gap) : [[left, bottom], [right, bottom]]); }
     if (has(x + 1, y) && has(x, y + 1) && has(x + 1, y + 1)) { solid.add(`${2 * x + 1},${2 * y + 1}`); if (gap) lines.push(rect(right, bottom, right + gap, bottom + gap)); }
   }
   // Follow the edges with the wood on the right hand side.
@@ -388,7 +391,7 @@ export function vectorShapes(words, settings, { x: offsetX = 0, y: offsetY = 0, 
     if (gap && !solid) cuts.push({ layer: LAYERS.tiles, closed: true, rings: [[[x, y], [x + tile, y], [x + tile, y + tile], [x, y + tile]]] });
   }
   if (solid) {
-    const found = solidPiece(cells, settings);
+    const found = solidPiece(cells, settings, preview ? 0 : Math.min(1, gap / 2));
     for (const line of found.lines) lines.push({ layer: LAYERS.lines, closed: gap > 0, rings: [place(line)] });
     for (const piece of found.pieces) {
       // One path holds up to 12 rings; a piece with more openings than that is sent as separate closed paths.

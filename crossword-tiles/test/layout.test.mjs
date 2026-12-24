@@ -182,6 +182,14 @@ test('a solid piece is one outside cut, its openings, and a line at every joint'
   assert.deepEqual(layers.map(({ name, mode }) => [name, mode]), [[LAYERS.letters, 'score'], [LAYERS.lines, 'engrave'], [LAYERS.piece, 'cut']]);
   assert.equal(shapes.filter((shape) => shape.layer === LAYERS.piece).length, 1);
   assert.ok(!shapes.some((shape) => shape.layer === LAYERS.tiles));
+  // Every engraved gap is a closed box that crosses the cut edge at both ends, by up to 1 mm.
+  const gaps = shapes.filter((shape) => shape.layer === LAYERS.lines);
+  assert.equal(gaps.length, joints);
+  for (const { closed, rings: [ring] } of gaps) {
+    assert.ok(closed);
+    assert.equal(ring.length, 4);
+    assert.equal(area(ring), 2 * 38);
+  }
   const xs = pointsOf(shapes).map(([x]) => x);
   assert.ok(Math.min(...xs) >= 0 && Math.max(...xs) <= 390);
 });
@@ -193,6 +201,8 @@ test('a solid piece with no gap has thin lines, and blocks and loose words are h
   const wide = solidPiece(at([[0, 0], [1, 0], [0, 1], [1, 1]]), { tile: 10, gap: 2 });
   assert.equal(area(wide.pieces[0][0]), 22 * 22);
   assert.equal(wide.lines.reduce((sum, line) => sum + area(line), 0), 22 * 22 - 400);
+  const past = solidPiece(at([[0, 0], [1, 0], [0, 1], [1, 1]]), { tile: 10, gap: 2 }, 1);
+  assert.equal(past.lines.reduce((sum, line) => sum + area(line), 0), 22 * 22 - 400 + 4 * 2, 'only the four outer ends run over');
   assert.equal(solidPiece(at([[0, 0], [2, 0]]), tight).pieces.length, 2);
   assert.equal(solidPiece(at([[0, 0], [1, 1]]), tight).pieces.length, 2, 'a corner does not hold two tiles together');
   // A ring of tiles with another tile alone in the middle: the opening belongs to the ring.

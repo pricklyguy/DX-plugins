@@ -16,7 +16,6 @@ h2, legend { display: flex; align-items: center; gap: 10px; width: 100%; margin:
 legend { margin-top: 0; }
 h2::after, legend::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--amber), var(--line) 70%); }
 label { display: block; font-size: 13px; }
-label b { font-weight: inherit; }
 label span, .sub, .hint, .power { font-size: 12px; color: var(--muted); }
 .sub { margin-bottom: 5px; }
 .hint { margin-top: 7px; }

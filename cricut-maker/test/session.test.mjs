@@ -5,10 +5,10 @@ import { EventEmitter } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { CricutSession, isReadOnly } from '../lib/session.mjs';
 import { FrameParser, framePlain, encryptCommand, decryptFrameBody, aesEcbEncrypt } from '../lib/protocol.mjs';
-import { KNOWN_WRAPPING_KEYS } from '../lib/keys.mjs';
+import { DEFAULT_WRAPPING_KEY } from '../lib/keys.mjs';
 
 const SERIAL = 'Q040521I1232';
-const K = Buffer.from(KNOWN_WRAPPING_KEYS[SERIAL], 'hex');
+const K = Buffer.from(DEFAULT_WRAPPING_KEY, 'hex');
 
 function fakeCutter() {
   const t = new EventEmitter(), parser = new FrameParser();

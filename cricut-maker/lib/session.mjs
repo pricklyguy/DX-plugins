@@ -1,8 +1,8 @@
 // Request/response session over any byte transport (a serialport instance, or a fake in tests).
 // Strictly one command in flight at a time, as Design Space does. READ-ONLY by construction: see isReadOnly().
-import { FrameParser, framePlain, encryptCommand, decryptFrameBody, buildCf, buildC7, deriveSessionKey, serialChunk } from './protocol.mjs';
-import { wrappingKeyFor } from './keys.mjs';
-import { JOB_OPS } from './job.mjs';
+import { FrameParser, framePlain, encryptCommand, decryptFrameBody, buildCf, buildC7, deriveSessionKey, serialChunk } from './protocol.mjs?v=0.5.1';
+import { wrappingKeyFor } from './keys.mjs?v=0.5.1';
+import { JOB_OPS } from './job.mjs?v=0.5.1';
 
 export const VID = 0x20d3, PID = 0x0015;
 
@@ -124,6 +124,11 @@ export async function openCutter(serialportModule, pathOverride) {
     path = hit.path;
   }
   const port = new SerialPort({ path, baudRate: 115200, autoOpen: false });
-  await new Promise((res, rej) => port.open((e) => (e ? rej(e) : res())));
+  await new Promise((res, rej) => port.open((e) => {
+    if (!e) return res();
+    if (/EACCES|permission denied/i.test(e.message) && process.platform === 'linux')
+      return rej(new Error(`found the Cricut at ${path} but this user may not open it (${e.message}). Add a udev rule, e.g. /etc/udev/rules.d/70-cricut.rules: SUBSYSTEM=="tty", ATTRS{idVendor}=="20d3", MODE="0660", GROUP="plugdev", TAG+="uaccess" , then replug the machine.`));
+    rej(e);
+  }));
   return { port, path };
 }

@@ -71,5 +71,6 @@ test('serial register parsing reproduces the USB serial', () => {
 
 test('wrapping key lookup', () => {
   assert.equal(wrappingKeyFor(V.serial).toString('hex'), V.K);
-  assert.throws(() => wrappingKeyFor('NOPE'));
+  assert.equal(wrappingKeyFor('ANY-OTHER-MAKER').toString('hex'), V.K); // the key is not per-device
+  assert.throws(() => wrappingKeyFor(V.serial, 'abcd'), /64 hex/);
 });

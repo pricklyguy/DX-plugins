@@ -1,4 +1,6 @@
-import { namesFromText, settingsFromValues, autoLayout, tileRows, inspect, groupCount, wordCells, vectorShapes, placeOnPage, layersFor, layerWarnings, biggestTile, LAYERS } from '../layout.mjs';
+import { namesFromText, settingsFromValues, autoLayout, tileRows, inspect, groupCount, wordCells, vectorShapes, placeOnPage, layersFor, layerWarnings, solidPiece, tooMuch, biggestTile, LAYERS } from '../layout.mjs';
+import { WEIGHTS, lineLetters, fontLetters } from '../letters.mjs';
+import { fontsProblem, fontsAllowed, listFonts, readFont } from './fonts.mjs';
 import { SHAPES, shapeOutline, selectedShape } from '../shapes.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -6,6 +8,7 @@ const STORE = 'crossword-tiles:setup';
 let words = [], settings = null, selected = 0, design = null, drag = null, waiting = null;
 let arrangedText = '', boardEdited = false, seed = 1, failure = '', notice = '';
 let shape = 'rectangle', own = null;   // `own` is the shape selected in Design, used when `shape` is 'own'
+let families = new Map(), picked = { font: '', style: '', weight: 'normal' }, letters = lineLetters(), fontTurn = 0;
 const svgNS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}) => { const node = document.createElementNS(svgNS, tag); for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value)); return node; };
 const status = (message, kind = '') => { $('status').textContent = message; $('status').className = kind; };
@@ -15,6 +18,9 @@ const point = (event) => { const p = $('preview').createSVGPoint(); p.x = event.
 const board = () => shape === 'own' ? { width: own.width, height: own.height, shape: own.rings } : { width: $('width').value, height: $('height').value, shape };
 const readSettings = () => { const b = board(); return settingsFromValues(b.width, b.height, $('tile').value, $('gap').value, b.shape); };
 const cutOutline = () => shape !== 'own' && $('outline').checked;
+/** Everything besides the words that decides what is drawn and sent. */
+const look = () => ({ boardOutline: cutOutline(), points: $('points').checked, solid: mode() === 'solid', letters });
+const layers = () => layersFor({ ...look(), filled: letters.filled, gap: settings.gap });
 /** A shape taken from Design is already in place, so the tiles go right inside it. */
 const placement = () => shape === 'own' ? { x: own.x, y: own.y, state: 'ok' } : placeOnPage(words, settings, design, cutOutline());
 
@@ -22,7 +28,7 @@ function save() {
   try {
     localStorage.setItem(STORE, JSON.stringify({
       names: $('names').value, mode: mode(), shape: shape === 'own' ? 'rectangle' : shape, points: $('points').checked, outline: $('outline').checked,
-      tile: $('tile').value, gap: $('gap').value, board: boardEdited ? [$('width').value, $('height').value] : null, arrangedText, words,
+      letters: picked, tile: $('tile').value, gap: $('gap').value, board: boardEdited ? [$('width').value, $('height').value] : null, arrangedText, words,
     }));
   } catch { /* storage can be off; the plugin still works */ }
 }
@@ -32,7 +38,8 @@ function load() {
     const saved = JSON.parse(localStorage.getItem(STORE));
     if (typeof saved?.names !== 'string') return;
     $('names').value = saved.names;
-    $(saved.mode === 'tiles' ? 'modeTiles' : 'modeCrossword').checked = true;
+    $({ tiles: 'modeTiles', solid: 'modeSolid' }[saved.mode] ?? 'modeCrossword').checked = true;
+    if (['font', 'style', 'weight'].every((key) => typeof saved.letters?.[key] === 'string')) picked = { font: saved.letters.font, style: saved.letters.style, weight: saved.letters.weight };
     if (SHAPES.some((s) => s.id === saved.shape)) shape = saved.shape;
     $('points').checked = !!saved.points; $('outline').checked = !!saved.outline;
     $('tile').value = saved.tile; $('gap').value = saved.gap;
@@ -52,13 +59,15 @@ function check(review) {
   if (waiting) return status('Adding vectors…');
   if (problem) return status(problem);
   const notes = notice ? [notice] : [];
-  const groups = mode() === 'crossword' ? groupCount(words) : 1;
-  if (groups > 1) notes.push(`The names form ${groups} separate groups. Drag words together, or press Arrange words to try again.`);
+  if (mode() === 'solid') {
+    const { pieces } = solidPiece(review.cells, settings);
+    if (pieces.length > 1) notes.push(`This makes ${pieces.length} separate pieces. Drag words until they all touch, use smaller tiles, or press Arrange words to try again.`);
+  } else if (mode() === 'crossword' && groupCount(words) > 1) notes.push(`The names form ${groupCount(words)} separate groups. Drag words together, use smaller tiles, or press Arrange words to try again.`);
   if (design) {
     const place = placement();
     if (place.state === 'outside') notes.push(design.bounds ? 'There is no free room on the page, so the shapes will go beside your design. Move them before you run the job.' : 'This is bigger than the page. Use a smaller board or smaller tiles.');
     if (design.page.kind === 'cnc') notes.push('This page is set up for CNC. The layers are made for a laser.');
-    notes.push(...layerWarnings(design.layers, cutOutline()));
+    notes.push(...layerWarnings(design.layers, layers()));
     if (shape === 'own' && design.layers.some((layer) => layer.name === own.layer && layer.mode === 'cut' && layer.output)) notes.push(`After adding, move the "${own.layer}" layer to the end of the layer list, so your shape is cut last.`);
   }
   return notes.length ? status(notes.join(' '), 'note') : status('Ready to add to Design.', 'good');
@@ -71,19 +80,22 @@ function draw() {
   const { width, height, tile, insetX, insetY, cols, rows } = settings;
   svg.setAttribute('viewBox', `-1 -1 ${width + 2} ${height + 2}`);
   const edge = settings.outline.map((ring) => `M${ring.map(([x, y]) => `${x},${height - y}`).join('L')}Z`).join('');
-  svg.append(el('path', { d: edge, fill: '#fffefa', 'fill-rule': 'evenodd', stroke: '#aa9d86', 'stroke-width': width / 300, ...(cutOutline() || shape === 'own' ? {} : { 'stroke-dasharray': `${width / 60} ${width / 90}` }) }));
-  const review = inspect(words, settings);
-  for (const cell of review.cells.values()) {
-    svg.append(el('rect', { x: insetX + cell.x * pitch(), y: insetY + cell.y * pitch(), width: tile, height: tile, fill: '#dbbd8e', stroke: '#795b3b', 'stroke-width': 0.5 }));
+  svg.append(el('path', { d: edge, class: `board${cutOutline() || shape === 'own' ? '' : ' guide'}`, 'fill-rule': 'evenodd' }));
+  const review = inspect(words, settings), solid = mode() === 'solid';
+  if (!solid) for (const cell of review.cells.values()) {
+    svg.append(el('rect', { x: insetX + cell.x * pitch(), y: insetY + cell.y * pitch(), width: tile, height: tile, class: 'wood' }));
   }
-  for (const shape of vectorShapes(words, settings, { points: $('points').checked, preview: true }).filter((s) => s.layer === LAYERS.letters)) {
-    const d = shape.rings.map((ring) => 'M' + ring.map(([x, y]) => `${x},${height - y}`).join('L')).join('');
-    svg.append(el('path', { d, fill: 'none', stroke: '#382c21', 'stroke-width': Math.max(0.3, tile * 0.025), 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+  const kinds = { [LAYERS.piece]: 'wood', [LAYERS.lines]: settings.gap ? 'burn' : 'mark', [LAYERS.filled]: 'burn', [LAYERS.letters]: 'mark' };
+  // The wood goes under the marks on it.
+  const shapes = vectorShapes(words, settings, { ...look(), boardOutline: false, preview: true }).filter((s) => kinds[s.layer]);
+  for (const item of shapes.sort((a, b) => (b.layer === LAYERS.piece) - (a.layer === LAYERS.piece))) {
+    const d = item.rings.map((ring) => 'M' + ring.map(([x, y]) => `${x},${height - y}`).join('L') + (item.closed ? 'Z' : '')).join('');
+    svg.append(el('path', { d, class: kinds[item.layer], 'fill-rule': 'evenodd' }));
   }
   words.forEach((word, index) => wordCells(word).forEach((cell) => {
     if (cell.x < 0 || cell.y < 0 || cell.x >= cols || cell.y >= rows) return;
     const x = insetX + cell.x * pitch(), y = insetY + cell.y * pitch();
-    if (index === selected) svg.append(el('rect', { x: x - 0.6, y: y - 0.6, width: tile + 1.2, height: tile + 1.2, fill: 'none', stroke: '#bd4f25', 'stroke-width': 1.2, 'pointer-events': 'none' }));
+    if (index === selected) svg.append(el('rect', { x, y, width: tile, height: tile, class: 'picked' }));
     svg.append(el('rect', { x, y, width: tile, height: tile, class: 'hit', 'data-word': index }));
   }));
   $('count').textContent = `${review.cells.size} tiles · ${cols} × ${rows} grid`;
@@ -91,6 +103,7 @@ function draw() {
 }
 
 function wordControls() {
+  $('gapName').textContent = mode() === 'solid' ? 'Line width' : 'Gap';
   $('wordList').replaceChildren();
   if (!settings || !words.length) return;
   const loose = mode() === 'tiles';
@@ -145,7 +158,7 @@ function fittingTile() {
 
 function pickShape(id) {
   shape = id;
-  if (id !== 'rectangle' && id !== 'own') $('outline').checked = true;
+  if (id !== 'rectangle' && id !== 'own' && mode() !== 'solid') $('outline').checked = true;
   shapeButtons(); arrange();
 }
 
@@ -179,6 +192,70 @@ function resize(shrink = true) {
   wordControls(); draw(); save();
 }
 
+const option = (value, text) => { const node = document.createElement('option'); node.value = value; node.textContent = text; return node; };
+
+function letterControls(message = '') {
+  $('font').replaceChildren(option('', 'Single line'), ...[...families.keys()].map((name) => option(name, name)));
+  $('font').value = picked.font;
+  $('style').replaceChildren(...(families.get(picked.font) ?? []).map(({ style }) => option(style, style)));
+  $('style').value = picked.style;
+  $('styleRow').hidden = !picked.font;
+  $('weight').replaceChildren(...WEIGHTS.filter((w) => picked.font || w.line !== undefined).map((w) => option(w.id, w.name)));
+  $('weight').value = picked.weight;
+  $('loadFonts').hidden = families.size > 0;
+  $('fontHint').textContent = message; $('fontHint').hidden = !message;
+}
+
+/** Use these letters. When the font cannot be used, keep the ones on screen and say why. */
+async function pickLetters(next) {
+  const turn = ++fontTurn;
+  let message = '';
+  try {
+    const faces = families.get(next.font);
+    if (next.font && !faces?.some((face) => face.style === next.style)) next = { ...next, style: (faces.find((face) => /^(regular|normal|book|roman)$/i.test(face.style)) ?? faces[0]).style };
+    if (!next.font && WEIGHTS.find((w) => w.id === next.weight)?.line === undefined) next = { ...next, weight: 'normal' };
+    const made = next.font ? fontLetters(await readFont(faces.find((face) => face.style === next.style)), next.weight, next.style) : lineLetters(next.weight);
+    if (turn !== fontTurn) return;
+    letters = made; picked = next;
+  } catch (error) {
+    if (turn !== fontTurn) return;
+    message = error.message;
+  }
+  letterControls(message); draw(); save();
+}
+
+async function loadFonts() {
+  try { families = await listFonts(); letterControls(); return true; }
+  catch (error) { letterControls(error.message); return false; }
+}
+
+/** Bring back the letters of last time. A font needs the permission given then. */
+async function restoreLetters() {
+  const wanted = picked;
+  picked = { font: '', style: '', weight: 'normal' };
+  letterControls();
+  if (!wanted.font) return wanted.weight === 'normal' ? undefined : pickLetters(wanted);
+  if (await fontsAllowed() && await loadFonts() && families.has(wanted.font)) return pickLetters(wanted);
+  letterControls(`${wanted.font} is not loaded, so the letters are single line for now.`);
+}
+
+$('loadFonts').onclick = async () => { const problem = fontsProblem(); if (problem) letterControls(problem); else if (await loadFonts()) $('font').focus(); };
+$('font').onchange = () => pickLetters({ ...picked, font: $('font').value, style: '' });
+$('style').onchange = () => pickLetters({ ...picked, style: $('style').value });
+$('weight').onchange = () => pickLetters({ ...picked, weight: $('weight').value });
+
+/** Take the colors of DemonX Design, including the light theme and any chosen in Appearance. */
+function useAppColors() {
+  try {
+    const root = parent.document.documentElement, colors = parent.getComputedStyle(root);
+    for (const name of ['bg', 'panel', 'panel2', 'line', 'text', 'muted', 'accent', 'accent-text', 'amber', 'danger', 'ok']) {
+      const value = colors.getPropertyValue(`--${name}`).trim();
+      if (value) document.documentElement.style.setProperty(`--${name}`, value);
+    }
+    document.documentElement.style.colorScheme = root.dataset.theme === 'light' ? 'light' : 'dark';
+  } catch { /* the plugin's own colors are the same dark theme */ }
+}
+
 $('fit').onclick = () => {
   try {
     const tile = fittingTile();
@@ -190,7 +267,7 @@ $('arrange').onclick = () => { seed++; arrange(); };
 $('names').oninput = () => { failure = ''; notice = ''; try { settings = readSettings(); } catch (error) { failure = error.message; } draw(); save(); };
 for (const id of ['tile', 'gap']) $(id).onchange = () => resize(false);
 for (const id of ['width', 'height']) $(id).onchange = () => { boardEdited = true; resize(); };
-for (const id of ['modeCrossword', 'modeTiles']) $(id).onchange = () => arrange();
+for (const id of ['modeCrossword', 'modeSolid', 'modeTiles']) $(id).onchange = () => arrange();
 for (const id of ['outline', 'points']) $(id).onchange = () => { draw(); save(); };
 $('preview').addEventListener('pointerdown', (event) => {
   if (!event.target.classList.contains('hit')) return;
@@ -221,8 +298,10 @@ window.addEventListener('message', (event) => {
     // Start a little inside the page, so an outline is not cut along its very edge.
     const [width, height] = [design.page.width, design.page.height].map((side) => side > 60 ? side - 10 : side);
     if (!boardEdited && (kind === 'laser' || kind === 'canvas') && (Number($('width').value) !== width || Number($('height').value) !== height)) {
-      $('width').value = width; $('height').value = height; resize();
-    } else draw();
+      $('width').value = width; $('height').value = height;
+      if (started) resize();
+    }
+    if (started) draw(); else start();
   }
   if (event.data?.type === 'demonx:add-shapes-result' && waiting) {
     stopWaiting();
@@ -233,15 +312,25 @@ window.addEventListener('message', (event) => {
 
 $('accept').onclick = () => {
   try {
-    const boardOutline = cutOutline(), { x, y } = placement();
-    const shapes = vectorShapes(words, settings, { x, y, boardOutline, points: $('points').checked });
+    const { x, y } = placement();
+    const shapes = vectorShapes(words, settings, { ...look(), x, y }), problem = tooMuch(shapes);
+    if (problem) throw new Error(problem);
     waiting = setTimeout(() => { stopWaiting(); status('DemonX Design did not answer. This version may not accept shapes from plugins yet. Update DemonX Design, then try again.'); }, 5000);
     draw();
-    parent.postMessage({ type: 'demonx:add-shapes', layers: layersFor(boardOutline), shapes }, location.origin);
+    parent.postMessage({ type: 'demonx:add-shapes', layers: layers(), shapes }, location.origin);
   } catch (error) { if (waiting) stopWaiting(); status(error.message); }
 };
 
+useAppColors();
 load();
 shapeButtons();
-if (words.length) resize(); else arrange();
+// Lay out once the page's size is known; without an answer, use the sizes in the boxes.
+let started = false;
+function start() {
+  if (started) return;
+  started = true;
+  if (words.length) resize(); else arrange();
+}
+setTimeout(start, 1000);
 parent.postMessage({ type: 'demonx:get-design' }, location.origin);
+restoreLetters();

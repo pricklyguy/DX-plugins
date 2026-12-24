@@ -2,7 +2,7 @@
 
 | Plugin | Purpose | Status |
 |---|---|---|
-| [Crossword tiles](crossword-tiles/) | Turn names into a laser crossword or loose letter tiles on the Design tab | 0.2.0 |
+| [Crossword tiles](crossword-tiles/) | Turn names into a laser crossword, one solid piece, or loose letter tiles on the Design tab | 0.3.0 |
 | [Cricut Maker](cricut-maker/) | Direct USB workflow for a Cricut Maker | 0.3.2 |
 
-Each plugin has its own `plugin.json` and installation instructions. To install from this multi-plugin repository, copy the chosen plugin folder into DemonX Design's plugins folder or zip that folder's contents and use **Settings > Plugins > Install from a zip file**. Installing this repository as one GitHub plugin does not work because its root has no `plugin.json`.
+Each plugin has its own `plugin.json` and installation instructions. In DemonX Design 0.6.3 or newer, open **Settings > Plugins**, type `pricklyguy/DX-plugins`, press **Install**, and pick a plugin. **Check for update** compares the version in the plugin's `plugin.json`. You can also zip the contents of one plugin's folder and use **Install from a zip file**.

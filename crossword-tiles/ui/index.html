@@ -67,6 +67,11 @@
     <div class="previewHead"><p>Drag a word to move it. Press Space or right-click to rotate it. Scroll to zoom, drag the background to pan.</p><span id="count"></span></div>
     <div class="picture">
       <svg id="preview" tabindex="0" role="img" aria-label="Tile layout"></svg>
+      <div id="layouts" class="zoom" role="group" aria-label="Layouts" hidden>
+        <button id="previous" type="button" aria-label="Previous layout">‹ Previous</button>
+        <span id="layoutCount" role="status"></span>
+        <button id="next" type="button" aria-label="Next layout">Next ›</button>
+      </div>
       <div class="zoom" role="group" aria-label="Zoom">
         <button id="zoomOut" type="button" aria-label="Zoom out" disabled>−</button>
         <button id="zoomFit" type="button" disabled>Fit</button>

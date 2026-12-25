@@ -1,4 +1,4 @@
-import { BLANK, validName, namesFromText, settingsFromValues, autoLayout, keepWords, tileRows, inspect, groupCount, wordCells, vectorShapes, tileValue, carryValues, rotated, placeOnPage, layersFor, layerWarnings, solidPiece, tooMuch, biggestTile, LAYERS } from '../layout.mjs';
+import { BLANK, validName, namesFromText, settingsFromValues, autoLayouts, layoutKey, centered, keepWords, tileRows, inspect, groupCount, wordCells, vectorShapes, tileValue, carryValues, rotated, placeOnPage, layersFor, layerWarnings, solidPiece, tooMuch, biggestTile, LAYERS } from '../layout.mjs';
 import { WEIGHTS, NO_ADJUST, lineLetters, fontLetters, touchesValue } from '../letters.mjs';
 import { fontsProblem, fontsAllowed, listFonts, readFont } from './fonts.mjs';
 import { SHAPES, shapeOutline, selectedShape } from '../shapes.mjs';
@@ -6,8 +6,10 @@ import { SHAPES, shapeOutline, selectedShape } from '../shapes.mjs';
 const $ = (id) => document.getElementById(id);
 const STORE = 'crossword-tiles:setup';
 let words = [], settings = null, selected = 0, design = null, drag = null, waiting = null;
-let arrangedText = '', boardEdited = false, seed = 1, failure = '', notice = '';
+let arrangedText = '', boardEdited = false, failure = '', notice = '';
 let shape = 'rectangle', own = null;   // `own` is the shape selected in Design, used when `shape` is 'own'
+// The crossword layouts to step through. `key` is how one looked when it was made; `waiting` holds ones that do not fit right now.
+let choices = { names: null, grid: '', list: [], at: 0, waiting: [] };
 let families = new Map(), picked = { font: '', style: '', weight: 'normal' }, letters = lineLetters(), fontTurn = 0, adjust = { ...NO_ADJUST };
 const svgNS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}) => { const node = document.createElementNS(svgNS, tag); for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value)); return node; };
@@ -74,7 +76,7 @@ function load() {
     if (Array.isArray(saved.board)) { boardEdited = true; [$('width').value, $('height').value] = saved.board; }
     const good = Array.isArray(saved.words) && saved.words.every((w) => validName(w?.text) && Number.isInteger(w.x) && Number.isInteger(w.y) && ['across', 'down'].includes(w.dir)
       && Object.values(w.values ?? {}).every((value) => /^\d{0,2}$/.test(value)));
-    if (good && saved.arrangedText === saved.names) { words = saved.words; arrangedText = saved.arrangedText; }
+    if (good && saved.arrangedText === saved.names) { words = saved.words; arrangedText = saved.arrangedText; if (saved.mode !== 'tiles') choices.list = [{ words, key: '' }]; }
   } catch { /* start fresh */ }
 }
 
@@ -90,8 +92,8 @@ function check(review) {
   const notes = notice ? [notice] : [];
   if (mode() === 'solid') {
     const { pieces } = solidPiece(review.cells, settings);
-    if (pieces.length > 1) notes.push(`This makes ${pieces.length} separate pieces. Drag words until they all touch, use smaller tiles, or press Arrange words to try again.`);
-  } else if (mode() === 'crossword' && groupCount(words) > 1) notes.push(`The names form ${groupCount(words)} separate groups. Drag words together, use smaller tiles, or press Arrange words to try again.`);
+    if (pieces.length > 1) notes.push(`This makes ${pieces.length} separate pieces. Drag words until they all touch, use smaller tiles, or try another layout.`);
+  } else if (mode() === 'crossword' && groupCount(words) > 1) notes.push(`The names form ${groupCount(words)} separate groups. Drag words together, use smaller tiles, or try another layout.`);
   if ([...review.cells.values()].some((cell) => cell.letter !== BLANK && touchesValue(letters, cell.letter, tileValue(cell, $('points').checked), adjust))) notes.push('Some letters run into their point values. Move them up or make them smaller.');
   if (design) {
     const place = placement();
@@ -105,6 +107,7 @@ function check(review) {
 
 function draw() {
   const svg = $('preview');
+  layoutControls();
   svg.replaceChildren();
   if (!settings || !words.length) { $('count').textContent = ''; check({ conflicts: 0, outside: 0 }); return; }
   const { width, height, tile, insetX, insetY, cols, rows } = settings;
@@ -195,13 +198,80 @@ function wordControls() {
   });
 }
 
+/** The layouts to step through are for these names on this grid. */
+const gridKey = () => JSON.stringify([settings.cols, settings.rows, settings.mask]);
+const listIsCurrent = () => choices.names === $('names').value && choices.grid === gridKey();
+const byHand = (choice) => layoutKey(choice.words) !== choice.key;
+
+/** List the layouts again, keeping the one on screen and any that were moved by hand, as long as they still work. */
+function listLayouts(names) {
+  const now = choices.list[choices.at], grid = gridKey(), moved = choices.grid !== grid, kept = [], waiting = [];
+  for (const choice of new Set([...choices.list, ...choices.waiting])) {
+    if (choice !== now && !byHand(choice)) continue;
+    let own = keepWords(choice.words, names, settings);
+    if (!own) continue;
+    if (moved && (choice !== now || inspect(own, settings).outside)) own = centered(own, settings);
+    // One that does not fit right now comes back when the board has room for it.
+    if (inspect(own, settings).outside) waiting.push(choice); else kept.push({ now: choice === now, key: choice.key, words: own });
+  }
+  let found = [];
+  try { found = autoLayouts(names, settings); } catch (error) { if (!kept.length) throw error; }
+  const list = found.map((own) => ({ words: own, key: layoutKey(own) }));
+  for (const choice of kept.reverse()) {
+    const same = list.findIndex((other) => other.key === layoutKey(choice.words));
+    if (same < 0) list.unshift(choice); else list[same] = { ...choice, key: list[same].key };
+  }
+  choices = { names: $('names').value, grid, list, waiting, at: Math.max(0, list.findIndex((choice) => choice.now)) };
+  for (const choice of list) delete choice.now;
+}
+
+/** Show the layout at this place in the list, with the numbers that are on the tiles now. */
+function useLayout(at) {
+  const choice = choices.list[at];
+  choices.at = at;
+  words = choice.words = carryValues(words, choice.words.map(({ values, ...word }) => word));
+}
+
+/** Go to the next or previous layout, around and around. */
+function step(by) {
+  if (mode() === 'tiles' || !words.length || failure || $('names').value !== arrangedText) return arrange();
+  notice = '';
+  try {
+    if (!listIsCurrent()) listLayouts(namesFromText($('names').value));
+    const count = choices.list.length;
+    if (count > 1) useLayout((choices.at + by + count) % count); else notice = 'This is the only way found to join these names.';
+  } catch (error) { failure = error.message; }
+  wordControls(); draw(); save();
+}
+
+function layoutControls() {
+  const shown = mode() !== 'tiles' && words.length > 0;
+  $('layouts').hidden = !shown;
+  if (!shown) return;
+  const listed = settings && listIsCurrent(), now = choices.list[choices.at];
+  $('layoutCount').textContent = listed ? `Layout ${choices.at + 1} of ${choices.list.length}${byHand(now) ? ', moved' : ''}` : 'Layouts';
+  $('previous').disabled = $('next').disabled = $('names').value !== arrangedText;
+  clearTimeout(listing);
+  if (!listed) listing = setTimeout(listAgain, 300);
+}
+
+/** Count the layouts again after a change that left the words where they are. */
+let listing = null;
+function listAgain() {
+  if (failure || drag || mode() === 'tiles' || $('names').value !== arrangedText || listIsCurrent() || inspect(words, settings).outside) return;
+  try { listLayouts(namesFromText($('names').value)); } catch { return; }
+  words = choices.list[choices.at].words;
+  layoutControls(); save();
+}
+
 /** `shrink`: when the names do not fit, use the biggest tiles that do. */
 function arrange(shrink = true) {
   notice = '';
   const layOut = () => {
     const names = namesFromText($('names').value);
     settings = readSettings();
-    words = carryValues(words, mode() === 'tiles' ? tileRows(names, settings) : autoLayout(names, settings, seed));
+    if (mode() === 'tiles') words = carryValues(words, tileRows(names, settings));
+    else { if (!listIsCurrent()) listLayouts(names); useLayout(choices.at); }
     arrangedText = $('names').value; selected = 0; failure = '';
   };
   try {
@@ -335,14 +405,15 @@ $('fit').onclick = () => {
     $('tile').value = tile; arrange(false);
   } catch (error) { failure = error.message; draw(); }
 };
-$('arrange').onclick = () => { seed++; arrange(); };
+$('arrange').onclick = $('next').onclick = () => step(1);
+$('previous').onclick = () => step(-1);
 $('names').oninput = () => {
   failure = ''; notice = '';
   try { settings = readSettings(); } catch (error) { failure = error.message; }
   // Blank tiles can come and go without moving the names.
   if (!failure && mode() !== 'tiles' && words.length) try {
     const before = words, kept = keepWords(words, namesFromText($('names').value), settings);
-    if (kept) { words = kept; arrangedText = $('names').value; const added = kept.findIndex((word) => !before.includes(word)); selected = Math.max(0, added < 0 ? kept.indexOf(before[selected]) : added); wordControls(); }
+    if (kept) { words = kept; if (choices.list.length) choices.list[choices.at].words = kept; arrangedText = $('names').value; const added = kept.findIndex((word) => !before.includes(word)); selected = Math.max(0, added < 0 ? kept.indexOf(before[selected]) : added); wordControls(); }
   } catch { /* still typing */ }
   draw(); save();
 };

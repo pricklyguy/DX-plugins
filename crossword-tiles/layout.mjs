@@ -1,7 +1,7 @@
 import { shapeOutline, boxInside } from './shapes.mjs';
 import { lineLetters, tileLetter, packGroups } from './letters.mjs';
 
-const MAX_GRID = 100, TRIES = 150;
+const MAX_GRID = 100, TRIES = 150, MAX_LAYOUTS = 50;
 /** An error that smaller tiles would solve. */
 const tooBig = (message) => Object.assign(new Error(message), { tooBig: true });
 
@@ -143,7 +143,7 @@ function startSpots(word, settings) {
 }
 
 /** Slide a finished layout as close to the middle of the board or shape as it can go. */
-function centered(words, settings) {
+export function centered(words, settings) {
   const box = words.map(wordBox).reduce(joinBoxes), { cols, rows, mask } = settings;
   if (!mask) {
     const dx = Math.floor((cols - (box.x1 - box.x0 + 1)) / 2) - box.x0, dy = Math.floor((rows - (box.y1 - box.y0 + 1)) / 2) - box.y0;
@@ -207,29 +207,43 @@ function tryLayout(names, firstDir, settings, random) {
   return { words, rank: [groupCount(words), groupCount(words, true), boxArea(box)] };
 }
 
-/** Try many orders and keep the layout with the fewest separate groups, then the most compact one. The same seed gives the same layout. */
-export function autoLayout(names, settings, seed = 1, tries = TRIES) {
+/** The same for layouts that look alike, wherever they are on the board. */
+export function layoutKey(words) {
+  const { x0, y0 } = words.map(wordBox).reduce(joinBoxes);
+  return words.map(({ text, x, y, dir }) => `${text},${x - x0},${y - y0},${dir}`).sort().join(' ');
+}
+
+/**
+ * Try many orders and list the different layouts, best first: the ones that join the most names, the most compact ones first.
+ * Layouts that join fewer names are left out. The same names on the same board always give the same list.
+ */
+export function autoLayouts(names, settings, tries = TRIES, limit = MAX_LAYOUTS) {
   const long = names.find((name) => name.length > Math.max(settings.cols, settings.rows));
   if (long) throw tooBig(`${long} is longer than the board. Use a bigger board or smaller tiles.`);
   if (settings.mask && names.some((text) => ['across', 'down'].every((dir) => !startSpots({ text, dir }, settings).length))) throw tooBig('These names do not fit in the shape. Use a bigger board or smaller tiles.');
-  let state = seed * 7919 % 2147483647;
+  let state = 7919;
   const random = () => (state = state * 16807 % 2147483647) / 2147483647;
-  let best = null;
-  const order = [...names];
+  const layouts = new Map(), order = [...names];
   for (let n = 0; n < tries; n++) {
     if (n) for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
     for (const dir of ['across', 'down']) {
       const found = tryLayout(order, dir, settings, random);
       if (!found) continue;
-      const differs = best ? found.rank.findIndex((n, i) => n !== best.rank[i]) : 0;
-      if (!best || (differs >= 0 && found.rank[differs] < best.rank[differs])) best = found;
+      const key = layoutKey(found.words);
+      if (!layouts.has(key)) layouts.set(key, found);
     }
   }
+  const ranked = [...layouts.values()].sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || a.rank[2] - b.rank[2]), best = ranked[0];
   if (!best) throw tooBig('These names do not fit. Use a bigger board or smaller tiles.');
-  // List the words in the order they were typed.
-  const pool = centered(best.words, settings);
-  return names.map((name) => pool.splice(pool.findIndex((word) => word.text === name), 1)[0]);
+  return ranked.filter(({ rank }) => rank[0] === best.rank[0] && rank[1] === best.rank[1]).slice(0, limit).map(({ words }) => {
+    // List the words in the order they were typed.
+    const pool = centered(words, settings);
+    return names.map((name) => pool.splice(pool.findIndex((word) => word.text === name), 1)[0]);
+  });
 }
+
+/** The best layout. */
+export const autoLayout = (names, settings, tries = TRIES) => autoLayouts(names, settings, tries, 1)[0];
 
 /**
  * The words as they are, after only blank tiles on their own were added or taken away. New ones go where they cross or fit best.
@@ -300,7 +314,7 @@ export function biggestTile(names, mode, { width, height, gap, shape }) {
     let groups = 1;
     try {
       const settings = settingsFromValues(width, height, tile, gap, shape);
-      if (mode === 'tiles') tileRows(names, settings); else groups = groupCount(autoLayout(names, settings, 1, names.length > 12 ? 10 : 30));
+      if (mode === 'tiles') tileRows(names, settings); else groups = groupCount(autoLayout(names, settings, names.length > 12 ? 10 : 30));
     } catch (error) { if (error.tooBig) continue; throw error; }
     if (!best || groups < best.groups) best = { tile, groups };
     if (groups <= 1) break;

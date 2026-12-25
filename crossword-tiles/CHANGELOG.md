@@ -1,5 +1,10 @@
 # Crossword tiles: changes
 
+## 0.7.0
+
+- Rotate a word in the picture with the space bar, also while dragging it.
+- Right-click a word for a menu: rotate it, change the number on that tile, or reset its numbers.
+
 ## 0.6.0
 
 - A row of blank tiles can cross a blank in a name, and shares that tile. **Arrange words** joins them when it can, or drag the row there.

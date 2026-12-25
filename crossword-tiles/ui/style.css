@@ -69,6 +69,8 @@ summary { cursor: pointer; font-size: 13px; }
 .picture { position: relative; flex: 1; min-height: 0; display: flex; }
 .zoom { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 4px; }
 .zoom button { min-width: 34px; padding: 5px 9px; }
+#layouts { right: auto; left: 10px; align-items: center; }
+#layoutCount { padding: 0 6px; font-size: 12px; color: var(--muted); background: var(--panel); border-radius: 6px; }
 .zoom button:disabled { opacity: 1; color: var(--muted); }
 #preview.panning, #preview.panning .hit { cursor: grabbing; }
 #preview { flex: 1; min-height: 0; width: 100%; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); touch-action: none; }

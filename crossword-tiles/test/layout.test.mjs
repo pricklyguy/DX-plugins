@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { namesFromText, settingsFromValues, autoLayout, keepWords, carryValues, rotated, tileValue, tileRows, inspect, groupCount, vectorShapes, placeOnPage, layersFor, layerWarnings, biggestTile, solidPiece, tooMuch, LAYERS, POINTS } from '../layout.mjs';
+import { namesFromText, settingsFromValues, autoLayout, autoLayouts, layoutKey, keepWords, carryValues, rotated, tileValue, tileRows, inspect, groupCount, vectorShapes, placeOnPage, layersFor, layerWarnings, biggestTile, solidPiece, tooMuch, LAYERS, POINTS } from '../layout.mjs';
 import { SHAPES, shapeOutline, selectedShape, boxInside } from '../shapes.mjs';
 import { LETTERS, DIGITS, WEIGHTS, lineLetters, fontLetters, tileLetter, touchesValue, NO_ADJUST, packGroups } from '../letters.mjs';
 import { Font, Glyph, Path, parse } from '../vendor/opentype.mjs';
@@ -369,4 +369,23 @@ test('a word rotates around the tile that is held, and stays on the grid', () =>
   assert.deepEqual([rotated({ ...word, y: 0 }, 4, settings).y, rotated({ ...word, y: 12 }, 0, settings).y], [0, settings.rows - 5]);
   const side = rotated({ ...word, x: 12, dir: 'down' }, 0, settings);
   assert.deepEqual([side.x, side.y], [settings.cols - 5, 5]);
+});
+
+test('lists different layouts that join the names equally well, best first', () => {
+  const names = ['KYLA', 'KYSON', 'ALY_K', 'DAVID', 'MARIO', 'MICHELE'];
+  for (const board of [settingsFromValues(390, 390, 20, 2), settingsFromValues(390, 390, 18, 2, 'circle')]) {
+    const list = autoLayouts(names, board);
+    assert.ok(list.length > 5 && list.length <= 50);
+    assert.equal(new Set(list.map(layoutKey)).size, list.length, 'no layout twice');
+    assert.deepEqual(list[0], autoLayout(names, board));
+    assert.deepEqual(autoLayouts(names, board), list, 'the same list every time');
+    const size = (words) => { const c = [...inspect(words, board).cells.values()], span = (k) => Math.max(...c.map((p) => p[k])) - Math.min(...c.map((p) => p[k])) + 1; return span('x') * span('y'); };
+    list.forEach((words, i) => {
+      const { conflicts, outside } = inspect(words, board);
+      assert.deepEqual([conflicts, outside, groupCount(words)], [0, 0, 1]);
+      assert.deepEqual(words.map((word) => word.text), names);
+      if (i) assert.ok(size(words) >= size(list[i - 1]));
+    });
+  }
+  assert.equal(layoutKey([{ text: 'A_', x: 3, y: 4, dir: 'down' }]), layoutKey([{ text: 'A_', x: 0, y: 1, dir: 'down', values: { 0: '3' } }]));
 });

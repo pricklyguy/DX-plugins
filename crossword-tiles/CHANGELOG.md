@@ -1,5 +1,10 @@
 # Crossword tiles: changes
 
+## 0.8.0
+
+- **Next** and **Previous** step through the different layouts, best first, and show how many there are. Layouts you moved by hand stay in the list.
+- Fixed: **Arrange words** often seemed to do nothing, because it found the same layout again. Now it always goes to the next one.
+
 ## 0.7.0
 
 - Rotate a word in the picture with the space bar, also while dragging it.

@@ -2,7 +2,7 @@
 
 Turn a list of names into laser-ready tiles. Pick a layout:
 
-- **Crossword:** names share tiles where their letters match. The plugin tries many arrangements and keeps the one that joins the most names. Press **Arrange words** again to look for another. If some names cannot join, it tells you how many separate groups there are.
+- **Crossword:** names share tiles where their letters match. The plugin tries many arrangements and lists up to 50 different ones that join the most names, with the most compact first. Press **Next** and **Previous** in the picture to step through them; **Arrange words** also goes to the next one. A layout you moved by hand stays in the list, marked "moved", so you can look at others and come back. If some names cannot join, it tells you how many separate groups there are.
 - **One solid piece:** the same crossword cut as a single piece of wood. Only the outside edge and the enclosed openings are cut. Where two tiles meet, a line is engraved instead, so it looks like separate tiles pushed together. The plugin tells you if some words do not touch and would come out as their own piece. Tiles that meet only at a corner are not joined there.
 - **Loose tiles:** every letter gets its own tile, in rows, like the tiles of a word game.
 
@@ -25,7 +25,7 @@ Drag a word to move it, or open **Exact word positions**. To rotate a word betwe
 | Add point values | Adds a small number to each tile, using the usual English letter values. |
 | Numbers on a word | Change the number on any tile, blank ones too. Click a word in the picture to see its numbers, or double-click a tile to go straight to its box. Type 0 to 99, or leave the box empty for no number. For a birth year, add a row of four blanks and type 2, 0, 2, 7. These numbers show even when **Add point values** is off. Where two words cross there is one tile with one number. **Reset numbers** goes back to the usual ones. |
 
-Your names, sizes, and layout are remembered on this computer for the next time you open the plugin.
+Your names, sizes, and the layout on screen are remembered on this computer for the next time you open the plugin.
 
 ## Before you run the job
 

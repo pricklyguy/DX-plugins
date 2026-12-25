@@ -13,7 +13,7 @@
     <label for="names" class="sub">One per line</label>
     <textarea id="names" rows="6" spellcheck="false">MARLOWE&#10;CHARLIE&#10;DANIEL&#10;SALVADOR</textarea>
     <button id="addBlank" type="button">Insert blank tile</button>
-    <p class="hint">Adds a _ where you are typing: MARY_ANN has a blank tile in the middle. Put it on its own line for an extra blank tile.</p>
+    <p class="hint">Adds a _ where you are typing: MARY_ANN has a blank tile in the middle. Put it on its own line for an extra blank tile, or several for a row that can cross another blank.</p>
     <fieldset class="modes">
       <legend>Layout</legend>
       <label><input id="modeCrossword" type="radio" name="mode" value="crossword" checked> Crossword, separate tiles</label>
@@ -30,6 +30,12 @@
     <button id="loadFonts" type="button">Use this computer's fonts</button>
     <p id="fontHint" class="hint" role="status" hidden></p>
     <label class="check"><input id="points" type="checkbox"> Add point values</label>
+    <div id="values" hidden>
+      <p class="sub">Numbers on <strong id="valuesName"></strong></p>
+      <div id="valueBoxes"></div>
+      <p class="hint">Type any number from 0 to 99, or leave a box empty. Double-click a tile in the picture to change its number.</p>
+      <button id="valuesReset" type="button">Reset numbers</button>
+    </div>
     <details>
       <summary>Adjust letter position and size</summary>
       <div class="adjust">

@@ -15,7 +15,7 @@ Drag a word to move it, or open **Exact word positions**. Scroll over the pictur
 | Setting | What it does |
 |---|---|
 | Names | One per line, up to 30, with 2 to 18 letters each. Spaces, hyphens, apostrophes, and accents are dropped: "Mary Jane" becomes MARYJANE. |
-| Insert blank tile | Adds a `_` where you are typing. Each one is a tile with no letter and no points: MARY_ANN has one in the middle. On a line of its own it is an extra tile, and in a crossword you can drag it anywhere, such as between two words. |
+| Insert blank tile | Adds a `_` where you are typing. Each one is a tile with no letter and no points: MARY_ANN has one in the middle. On a line of its own it is an extra tile, and in a crossword you can drag it anywhere, such as between two words. Two or more on a line make a row that can cross a blank in a name: they share that tile, like two names share a letter. |
 | Board width and height | The area to fill. A shape is made as large as this area allows. It starts 5 mm inside the edges of your laser or canvas page. |
 | Tile side | The edge of each square tile. |
 | Font, style, and weight | **Single line** letters are the fastest: the laser traces them once. Press **Use this computer's fonts** once to pick an installed font; after that they are listed when the plugin opens. Fonts, and single line letters with a heavier weight, are filled in by engraving. Weight makes any font lighter or bolder. The font needs plain capital letters and numbers. |
@@ -23,6 +23,7 @@ Drag a word to move it, or open **Exact word positions**. Scroll over the pictur
 | Gap between tiles | The space between tiles. With a gap of 0, tiles share edges and each edge is cut once, so the tiles arrive as straight cut lines instead of squares. For one solid piece, the gap is engraved instead of cut: each one is a closed shape that runs up to 1 mm past the cut edge, so the engraving is clean right up to it. A gap of 0 makes thin scored lines. |
 | Cut the shape's outline | Adds the edge of the shape as a cut. It turns on when you pick a shape other than the rectangle. |
 | Add point values | Adds a small number to each tile, using the usual English letter values. |
+| Numbers on a word | Change the number on any tile, blank ones too. Click a word in the picture to see its numbers, or double-click a tile to go straight to its box. Type 0 to 99, or leave the box empty for no number. For a birth year, add a row of four blanks and type 2, 0, 2, 7. These numbers show even when **Add point values** is off. Where two words cross there is one tile with one number. **Reset numbers** goes back to the usual ones. |
 
 Your names, sizes, and layout are remembered on this computer for the next time you open the plugin.
 

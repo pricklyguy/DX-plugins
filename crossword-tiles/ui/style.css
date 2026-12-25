@@ -39,6 +39,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 #shapes button[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 #shapes svg { width: 34px; height: 26px; fill: color-mix(in srgb, var(--amber) 30%, transparent); stroke: var(--amber); }
 #shapes path { vector-effect: non-scaling-stroke; }
+#addBlank, #valuesReset { margin-top: 8px; }
+#values { margin-top: 12px; }
+#valuesName { color: var(--text); }
+#valueBoxes { display: flex; flex-wrap: wrap; gap: 6px; }
+#valueBoxes label { width: 36px; text-align: center; font-weight: 600; }
+#valueBoxes input { width: 100%; margin-top: 2px; padding: 5px 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; font-weight: 400; text-align: center; }
 details { margin-top: 14px; }
 .adjust { display: grid; grid-template-columns: auto 1fr 42px; gap: 8px 10px; align-items: center; margin: 10px 0; }
 .adjust input { width: 100%; margin: 0; accent-color: var(--accent); }
@@ -76,4 +82,3 @@ summary { cursor: pointer; font-size: 13px; }
 #accept { background: var(--accent); border-color: var(--accent); color: var(--accent-text); white-space: nowrap; }
 #accept:hover:enabled { color: var(--accent-text); filter: brightness(1.1); }
 @media (max-width: 700px) { main { display: flex; flex-direction: column; height: auto; min-height: 100vh; } .controls { border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; } .previewPanel { min-height: 550px; } }
-#addBlank { margin-top: 8px; }

@@ -5,7 +5,7 @@ const MAX_GRID = 100, TRIES = 150;
 /** An error that smaller tiles would solve. */
 const tooBig = (message) => Object.assign(new Error(message), { tooBig: true });
 
-/** Stands for a tile with nothing on it: "MARY_JANE" has one in the middle, and a line of only blanks adds loose ones. */
+/** Stands for a tile with nothing on it: "MARY_JANE" has one in the middle, and a line of only blanks adds extra ones. */
 export const BLANK = '_';
 const allBlank = (text) => !/[^_]/.test(text);
 export const validName = (text) => /^([A-Z_]{2,18}|_)$/.test(text);
@@ -57,32 +57,44 @@ export function isOpen({ cols, rows, mask }, x, y) {
 const wordFits = (word, settings) => wordCells(word).every(({ x, y }) => isOpen(settings, x, y));
 
 export function wordCells(word) {
-  return [...word.text].map((letter, i) => ({ x: word.x + (word.dir === 'across' ? i : 0), y: word.y + (word.dir === 'down' ? i : 0), letter }));
+  return [...word.text].map((letter, i) => ({ x: word.x + (word.dir === 'across' ? i : 0), y: word.y + (word.dir === 'down' ? i : 0), letter, value: word.values?.[i] }));
 }
 
+/** The number on a tile, or null: the one set by hand, where '' means none, or else the letter's usual points when those are on. */
+export const tileValue = ({ letter, value }, points) => (value ?? (points ? POINTS[letter] : null) ?? '') === '' ? null : String(value ?? POINTS[letter]);
+
+/** New words with the numbers that were set by hand on the old ones. */
+export function carryValues(from, words) {
+  const pool = from.filter((word) => word.values);
+  return words.map((word) => {
+    const i = pool.findIndex((old) => old.text === word.text);
+    return i < 0 ? word : { ...word, values: pool.splice(i, 1)[0].values };
+  });
+}
+
+/** Tiles where words cross are one tile, with the first number set by hand on it. */
 export function inspect(words, settings) {
   const cells = new Map();
   let conflicts = 0, outside = 0;
   for (const word of words) for (const cell of wordCells(word)) {
     if (!isOpen(settings, cell.x, cell.y)) { outside++; continue; }
     const key = `${cell.x},${cell.y}`, found = cells.get(key);
-    if (!found) cells.set(key, { ...cell, dirs: new Set([word.dir]), loose: allBlank(word.text) });
-    else if (found.letter !== cell.letter || found.dirs.has(word.dir) || found.loose || allBlank(word.text)) conflicts++;
-    else found.dirs.add(word.dir);
+    if (!found) cells.set(key, { ...cell, dirs: new Set([word.dir]), loose: word.text === BLANK });
+    else if (found.letter !== cell.letter || found.dirs.has(word.dir) || found.loose || word.text === BLANK) conflicts++;
+    else { found.dirs.add(word.dir); found.value ??= cell.value; }
   }
   return { cells, conflicts, outside };
 }
 
-/** How many separate pieces the names form. Names belong together when they share a tile. Blank tiles on their own do not count. */
-export function groupCount(all) {
-  const words = all.filter((word) => !allBlank(word.text));
+/** How many separate pieces the names form. Words belong together when they share a tile. Blank tiles on their own only count with `blanks`. */
+export function groupCount(words, blanks = false) {
   const parent = words.map((_, i) => i), owner = new Map();
   const root = (i) => { while (parent[i] !== i) i = parent[i]; return i; };
   words.forEach((word, i) => wordCells(word).forEach(({ x, y }) => {
     const key = `${x},${y}`;
     if (owner.has(key)) parent[root(i)] = root(owner.get(key)); else owner.set(key, i);
   }));
-  return parent.filter((p, i) => p === i).length;
+  return new Set(words.flatMap((word, i) => blanks || !allBlank(word.text) ? [root(i)] : [])).size;
 }
 
 const wordBox = ({ text, x, y, dir }) => ({ x0: x, y0: y, x1: x + (dir === 'across' ? text.length - 1 : 0), y1: y + (dir === 'down' ? text.length - 1 : 0) });
@@ -101,7 +113,7 @@ function placementScore(word, cells, box, settings) {
   for (const cell of wordCells(word)) {
     const found = cells.get(`${cell.x},${cell.y}`);
     if (found) {
-      if (found.letter !== cell.letter || found.dirs.has(word.dir) || allBlank(word.text)) return null;
+      if (found.letter !== cell.letter || found.dirs.has(word.dir) || found.loose || word.text === BLANK) return null;
       // Sharing a letter ties names together better than sharing a blank.
       crossings += cell.letter === BLANK ? 0.5 : 1;
     // Keep other words one tile away, except where they cross.
@@ -140,7 +152,7 @@ function centered(words, settings) {
 
 /** Place names in this order, always taking one that can cross before starting a separate group. Null when they do not fit. */
 function tryLayout(names, firstDir, settings, random) {
-  // Blank tiles on their own go last, around the names.
+  // Blank tiles on their own go last: a row of them can cross a blank in a name, and a single one goes beside the names.
   const words = [], cells = new Map(), left = [...names].sort((a, b) => allBlank(a) - allBlank(b));
   let box = null;
   const add = (word) => {
@@ -148,7 +160,7 @@ function tryLayout(names, firstDir, settings, random) {
     box = box ? joinBoxes(box, wordBox(word)) : wordBox(word);
     for (const cell of wordCells(word)) {
       const key = `${cell.x},${cell.y}`;
-      if (cells.has(key)) cells.get(key).dirs.add(word.dir); else cells.set(key, { ...cell, dirs: new Set([word.dir]) });
+      if (cells.has(key)) cells.get(key).dirs.add(word.dir); else cells.set(key, { ...cell, dirs: new Set([word.dir]), loose: word.text === BLANK });
     }
   };
   let first = { text: left.shift(), x: 0, y: 0, dir: firstDir };
@@ -181,7 +193,7 @@ function tryLayout(names, firstDir, settings, random) {
     left.splice(index, 1);
     add(best);
   }
-  return { words, groups: groupCount(words), area: boxArea(box) };
+  return { words, rank: [groupCount(words), groupCount(words, true), boxArea(box)] };
 }
 
 /** Try many orders and keep the layout with the fewest separate groups, then the most compact one. The same seed gives the same layout. */
@@ -197,7 +209,9 @@ export function autoLayout(names, settings, seed = 1, tries = TRIES) {
     if (n) for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
     for (const dir of ['across', 'down']) {
       const found = tryLayout(order, dir, settings, random);
-      if (found && (!best || found.groups < best.groups || (found.groups === best.groups && found.area < best.area))) best = found;
+      if (!found) continue;
+      const differs = best ? found.rank.findIndex((n, i) => n !== best.rank[i]) : 0;
+      if (!best || (differs >= 0 && found.rank[differs] < best.rank[differs])) best = found;
     }
   }
   if (!best) throw tooBig('These names do not fit. Use a bigger board or smaller tiles.');
@@ -207,7 +221,8 @@ export function autoLayout(names, settings, seed = 1, tries = TRIES) {
 }
 
 /**
- * The words where they are, after only blank tiles on their own were added or taken away. New ones go in the nearest free place.
+ * The words as they are, after only blank tiles on their own were added or taken away. New ones go where they cross or fit best.
+ * On a plain board all the words may slide over together to make room.
  * Null when a name changed or there is no room, so the layout has to be made again.
  */
 export function keepWords(words, names, settings) {
@@ -217,12 +232,24 @@ export function keepWords(words, names, settings) {
     if (kept[i]) continue;
     const placed = kept.filter(Boolean), { cells } = inspect(placed, settings), box = placed.map(wordBox).reduce(joinBoxes);
     let score = -Infinity;
-    for (const dir of ['across', 'down']) for (const spot of startSpots({ text, dir }, settings)) {
-      const s = placementScore(spot, cells, box, settings);
-      if (s !== null && s > score) { kept[i] = spot; score = s; }
+    const spots = (dir) => {
+      if (settings.mask) return startSpots({ text, dir }, settings);
+      const found = [], n = text.length;
+      for (let y = box.y0 - n - 1; y <= box.y1 + 2; y++) for (let x = box.x0 - n - 1; x <= box.x1 + 2; x++) found.push({ text, x, y, dir });
+      return found;
+    };
+    for (const dir of ['across', 'down']) for (const spot of spots(dir)) {
+      // Where two places are as good, take the one that is already on the board.
+      const found = placementScore(spot, cells, box, settings);
+      if (found === null) continue;
+      const s = found - (wordFits(spot, settings) ? 0 : 0.5);
+      if (s > score) { kept[i] = spot; score = s; }
     }
     if (!kept[i]) return null;
   }
+  const all = kept.map(wordBox).reduce(joinBoxes), slide = (low, high, size) => low < 0 ? -low : Math.min(0, size - 1 - high);
+  const dx = slide(all.x0, all.x1, settings.cols), dy = slide(all.y0, all.y1, settings.rows);
+  for (const word of kept) { word.x += dx; word.y += dy; }
   return kept;
 }
 
@@ -414,7 +441,7 @@ export function vectorShapes(words, settings, { x: offsetX = 0, y: offsetY = 0, 
   const place = (ring) => ring.map(([x, y]) => [left + x, top - y]);
   for (const cell of cells.values()) {
     const x = left + cell.x * pitch, y = top - tile - cell.y * pitch;
-    const groups = cell.letter === BLANK ? [] : tileLetter(set, cell.letter, points ? POINTS[cell.letter] : null, x, y, tile, adjust);
+    const groups = tileLetter(set, cell.letter === BLANK ? null : cell.letter, tileValue(cell, points), x, y, tile, adjust);
     for (const rings of packGroups(groups)) letters.push({ layer: set.filled ? LAYERS.filled : LAYERS.letters, closed: set.filled, rings });
     if (gap && !solid) cuts.push({ layer: LAYERS.tiles, closed: true, rings: [[[x, y], [x + tile, y], [x + tile, y + tile], [x, y + tile]]] });
   }

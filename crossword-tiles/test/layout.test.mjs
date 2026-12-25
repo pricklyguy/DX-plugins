@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { namesFromText, settingsFromValues, autoLayout, keepWords, carryValues, tileValue, tileRows, inspect, groupCount, vectorShapes, placeOnPage, layersFor, layerWarnings, biggestTile, solidPiece, tooMuch, LAYERS, POINTS } from '../layout.mjs';
+import { namesFromText, settingsFromValues, autoLayout, keepWords, carryValues, rotated, tileValue, tileRows, inspect, groupCount, vectorShapes, placeOnPage, layersFor, layerWarnings, biggestTile, solidPiece, tooMuch, LAYERS, POINTS } from '../layout.mjs';
 import { SHAPES, shapeOutline, selectedShape, boxInside } from '../shapes.mjs';
 import { LETTERS, DIGITS, WEIGHTS, lineLetters, fontLetters, tileLetter, touchesValue, NO_ADJUST, packGroups } from '../letters.mjs';
 import { Font, Glyph, Path, parse } from '../vendor/opentype.mjs';
@@ -359,4 +359,14 @@ test('the layout slides over when a row of blanks needs room at the edge', () =>
   const board = settingsFromValues(100, 100, 18, 2), words = [{ text: 'ALY_K', x: 0, y: 0, dir: 'down' }, { text: 'KYS', x: 0, y: 4, dir: 'across' }];
   const [name, , row] = keepWords(words, ['ALY_K', 'KYS', '__'], board);
   assert.deepEqual([name.x, name.y, row.x, row.y, row.dir], [1, 0, 0, 3, 'across']);
+});
+
+test('a word rotates around the tile that is held, and stays on the grid', () => {
+  const word = { text: 'KYSON', x: 3, y: 5, dir: 'across', values: { 0: '7' } };
+  const down = rotated(word, 2, settings);
+  assert.deepEqual(down, { ...word, x: 5, y: 3, dir: 'down' });
+  assert.deepEqual(rotated(down, 2, settings), word);
+  assert.deepEqual([rotated({ ...word, y: 0 }, 4, settings).y, rotated({ ...word, y: 12 }, 0, settings).y], [0, settings.rows - 5]);
+  const side = rotated({ ...word, x: 12, dir: 'down' }, 0, settings);
+  assert.deepEqual([side.x, side.y], [settings.cols - 5, 5]);
 });

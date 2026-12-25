@@ -64,9 +64,9 @@
     </details>
   </section>
   <section class="previewPanel">
-    <div class="previewHead"><p>Drag a word to move it. Scroll to zoom, and drag the background to move around.</p><span id="count"></span></div>
+    <div class="previewHead"><p>Drag a word to move it. Press Space or right-click to rotate it. Scroll to zoom, drag the background to pan.</p><span id="count"></span></div>
     <div class="picture">
-      <svg id="preview" role="img" aria-label="Tile layout"></svg>
+      <svg id="preview" tabindex="0" role="img" aria-label="Tile layout"></svg>
       <div class="zoom" role="group" aria-label="Zoom">
         <button id="zoomOut" type="button" aria-label="Zoom out" disabled>−</button>
         <button id="zoomFit" type="button" disabled>Fit</button>
@@ -77,6 +77,12 @@
     <div class="bottom"><span id="status" role="status"></span><button id="accept" type="button">Add vectors to Design</button></div>
   </section>
 </main>
+<div id="menu" role="menu" aria-labelledby="menuName" hidden>
+  <p id="menuName"></p>
+  <button id="menuRotate" type="button" role="menuitem">Rotate <kbd>Space</kbd></button>
+  <button id="menuNumber" type="button" role="menuitem">Change this number</button>
+  <button id="menuReset" type="button" role="menuitem">Reset numbers</button>
+</div>
 <script type="module" src="app.mjs"></script>
 </body>
 </html>

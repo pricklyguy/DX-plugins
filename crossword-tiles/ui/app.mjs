@@ -1,4 +1,4 @@
-import { BLANK, validName, namesFromText, settingsFromValues, autoLayout, keepWords, tileRows, inspect, groupCount, wordCells, vectorShapes, tileValue, carryValues, placeOnPage, layersFor, layerWarnings, solidPiece, tooMuch, biggestTile, LAYERS } from '../layout.mjs';
+import { BLANK, validName, namesFromText, settingsFromValues, autoLayout, keepWords, tileRows, inspect, groupCount, wordCells, vectorShapes, tileValue, carryValues, rotated, placeOnPage, layersFor, layerWarnings, solidPiece, tooMuch, biggestTile, LAYERS } from '../layout.mjs';
 import { WEIGHTS, NO_ADJUST, lineLetters, fontLetters, touchesValue } from '../letters.mjs';
 import { fontsProblem, fontsAllowed, listFonts, readFont } from './fonts.mjs';
 import { SHAPES, shapeOutline, selectedShape } from '../shapes.mjs';
@@ -132,6 +132,8 @@ function draw() {
   check(review);
 }
 
+const wordName = ({ text }) => /[^_]/.test(text) ? text : text.length > 1 ? 'the blank tiles' : 'the blank tile';
+
 /** One box for each tile of the selected word, with the number that is on it. */
 function valueControls() {
   const word = settings && words[selected];
@@ -142,7 +144,7 @@ function valueControls() {
   const sharing = (cell) => words.flatMap((w) => wordCells(w).flatMap((c, i) => c.x === cell.x && c.y === cell.y ? [[w, i]] : []));
   const forget = (cell) => { for (const [w, i] of sharing(cell)) if (w.values) { const { [i]: _, ...rest } = w.values; w.values = Object.keys(rest).length ? rest : undefined; } };
   const changed = () => cells.some((cell) => sharing(cell).some(([w, i]) => w.values?.[i] !== undefined));
-  $('valuesName').textContent = /[^_]/.test(word.text) ? word.text : 'the blank tiles';
+  $('valuesName').textContent = wordName(word);
   $('valueBoxes').replaceChildren(...cells.map((cell, i) => {
     const label = document.createElement('label'), input = document.createElement('input');
     label.append(cell.letter === BLANK ? '\u00a0' : cell.letter, input);
@@ -364,6 +366,65 @@ $('preview').addEventListener('wheel', (event) => {
 $('zoomIn').onclick = () => zoomTo(view.zoom * 1.5);
 $('zoomOut').onclick = () => zoomTo(view.zoom / 1.5);
 $('zoomFit').onclick = () => zoomTo(1);
+
+let held = null;   // the tile that was clicked last; its word turns around it
+const hold = (index, tile) => { selected = index; held = { word: words[index], tile }; };
+function rotate() {
+  const word = words[selected];
+  if (!settings || !word) return;
+  Object.assign(word, rotated(word, held?.word === word ? held.tile : Math.floor((word.text.length - 1) / 2), settings));
+  // Keep following the mouse from here.
+  if (drag) drag = { ...drag, x: drag.nowX, y: drag.nowY, wordX: word.x, wordY: word.y, moved: true };
+  wordControls(); draw(); save();
+}
+document.addEventListener('keydown', (event) => {
+  if (event.code !== 'Space' || event.ctrlKey || event.altKey || event.metaKey) return;
+  // In a box or on a button, the space bar does what it always does.
+  if (!drag && ![document.body, $('preview')].includes(document.activeElement)) return;
+  event.preventDefault();
+  if (!event.repeat) rotate();
+});
+
+function closeMenu() {
+  if ($('menu').hidden) return;
+  if ($('menu').contains(document.activeElement)) $('preview').focus({ preventScroll: true });
+  $('menu').hidden = true;
+}
+$('preview').addEventListener('contextmenu', (event) => {
+  if (!settings || !event.target.classList.contains('hit') && !drag) return;
+  event.preventDefault();
+  if (drag?.moved) return rotate();
+  drag = null;
+  const p = point(event), x = Math.floor((p.x - settings.insetX) / pitch()), y = Math.floor((p.y - settings.insetY) / pitch());
+  // Where words cross, the selected one is meant.
+  const on = words.map((word) => wordCells(word).findIndex((cell) => cell.x === x && cell.y === y));
+  const index = on[selected] >= 0 ? selected : on.findLastIndex((tile) => tile >= 0);
+  if (index < 0) return;
+  hold(index, on[index]); wordControls(); draw();
+  $('menuName').textContent = wordName(words[index]);
+  $('menuReset').disabled = $('valuesReset').disabled;
+  const menu = $('menu'); menu.hidden = false;
+  menu.style.left = `${Math.max(4, Math.min(event.clientX, innerWidth - menu.offsetWidth - 4))}px`;
+  menu.style.top = `${Math.max(4, Math.min(event.clientY, innerHeight - menu.offsetHeight - 4))}px`;
+  $('menuRotate').focus();
+});
+$('menuRotate').onclick = () => { closeMenu(); rotate(); };
+$('menuNumber').onclick = () => { closeMenu(); $('valueBoxes').querySelectorAll('input')[held.tile]?.focus(); };
+$('menuReset').onclick = () => { closeMenu(); $('valuesReset').click(); };
+$('menu').addEventListener('contextmenu', (event) => event.preventDefault());
+$('menu').addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' || event.key === 'Tab') { event.preventDefault(); return closeMenu(); }
+  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  if (!step) return;
+  event.preventDefault();
+  const items = [...$('menu').querySelectorAll('button:enabled')];
+  items.at((items.indexOf(document.activeElement) + step) % items.length).focus();
+});
+document.addEventListener('pointerdown', (event) => { if (!$('menu').contains(event.target)) closeMenu(); }, true);
+document.addEventListener('wheel', closeMenu, { passive: true });
+window.addEventListener('blur', closeMenu);
+window.addEventListener('resize', closeMenu);
+
 $('preview').addEventListener('pointerdown', (event) => {
   if (!settings || drag || pan) return;
   if (event.button === 1 || !event.target.classList.contains('hit')) {
@@ -375,13 +436,15 @@ $('preview').addEventListener('pointerdown', (event) => {
   }
   if (event.button) return;
   const index = Number(event.target.getAttribute('data-word'));
-  selected = index; const p = point(event); drag = { x: p.x, y: p.y, wordX: words[index].x, wordY: words[index].y, index, tile: Number(event.target.getAttribute('data-tile')) };
+  const p = point(event), tile = Number(event.target.getAttribute('data-tile')); hold(index, tile);
+  drag = { x: p.x, y: p.y, nowX: p.x, nowY: p.y, wordX: words[index].x, wordY: words[index].y, index, tile };
   $('preview').setPointerCapture(event.pointerId); wordControls(); draw();
 });
 $('preview').addEventListener('pointermove', (event) => {
   if (pan) return moveTo(pan.viewX - (event.clientX - pan.x) / pan.scale, pan.viewY - (event.clientY - pan.y) / pan.scale);
   if (!drag) return;
   const p = point(event), word = words[drag.index];
+  drag.nowX = p.x; drag.nowY = p.y;
   const x = drag.wordX + Math.round((p.x - drag.x) / pitch()), y = drag.wordY + Math.round((p.y - drag.y) / pitch());
   if (x === word.x && y === word.y) return;
   word.x = x; word.y = y; drag.moved = true;

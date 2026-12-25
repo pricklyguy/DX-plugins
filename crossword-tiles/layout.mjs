@@ -60,6 +60,17 @@ export function wordCells(word) {
   return [...word.text].map((letter, i) => ({ x: word.x + (word.dir === 'across' ? i : 0), y: word.y + (word.dir === 'down' ? i : 0), letter, value: word.values?.[i] }));
 }
 
+/** Turn a word between across and down around one of its tiles, moved over if it would hang off the grid. */
+export function rotated(word, tile, { cols, rows }) {
+  const across = word.dir === 'across', dir = across ? 'down' : 'across', n = word.text.length;
+  const inside = (at, size, length) => Math.max(0, Math.min(at, size - length));
+  return {
+    ...word, dir,
+    x: inside(word.x + (across ? tile : -tile), cols, across ? 1 : n),
+    y: inside(word.y + (across ? -tile : tile), rows, across ? n : 1),
+  };
+}
+
 /** The number on a tile, or null: the one set by hand, where '' means none, or else the letter's usual points when those are on. */
 export const tileValue = ({ letter, value }, points) => (value ?? (points ? POINTS[letter] : null) ?? '') === '' ? null : String(value ?? POINTS[letter]);
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { namesFromText, settingsFromValues, autoLayout, tileRows, inspect, groupCount, vectorShapes, placeOnPage, layersFor, layerWarnings, biggestTile, solidPiece, tooMuch, LAYERS, POINTS } from '../layout.mjs';
+import { namesFromText, settingsFromValues, autoLayout, keepWords, tileRows, inspect, groupCount, vectorShapes, placeOnPage, layersFor, layerWarnings, biggestTile, solidPiece, tooMuch, LAYERS, POINTS } from '../layout.mjs';
 import { SHAPES, shapeOutline, selectedShape, boxInside } from '../shapes.mjs';
 import { LETTERS, DIGITS, WEIGHTS, lineLetters, fontLetters, tileLetter, touchesValue, NO_ADJUST, packGroups } from '../letters.mjs';
 import { Font, Glyph, Path, parse } from '../vendor/opentype.mjs';
@@ -289,4 +289,36 @@ test('letters can be moved and sized by hand, but never leave the tile', () => {
   }
   assert.ok(touchesValue(set, 'Q', 10, { size: 150, x: 0, y: -25 }));
   assert.ok(![...LETTERS].some((letter) => touchesValue(set, letter, POINTS[letter], NO_ADJUST)));
+});
+
+test('a blank tile is cut but has no letter or points, in every layout', () => {
+  assert.deepEqual(namesFromText('Mary_Ann\n_\n__'), ['MARY_ANN', '_', '__']);
+  assert.throws(() => namesFromText('A'), /_ for a blank/);
+  const names = ['MARY_ANN', 'JOHN', '_', '_'];
+  for (const [words, more] of [[autoLayout(names, settings), {}], [tileRows(names, settings), {}], [autoLayout(names, settings), { solid: true }]]) {
+    const { cells, conflicts, outside } = inspect(words, settings), blanks = [...cells.values()].filter((cell) => cell.letter === '_').length;
+    assert.deepEqual([conflicts, outside, blanks], [0, 0, 3]);
+    assert.deepEqual(words.map((word) => word.text), names);
+    const shapes = vectorShapes(words, settings, { ...more, points: true });
+    assert.equal(shapes.filter((shape) => shape.layer === LAYERS.letters).length, cells.size - 3);
+    if (!more.solid) assert.equal(shapes.filter((shape) => shape.layer === LAYERS.tiles).length, cells.size);
+  }
+  assert.equal(groupCount(autoLayout(names, settings)), 1, 'extra blanks are not separate names');
+  assert.equal(autoLayout(['_', '_'], settings).length, 2);
+  assert.equal(biggestTile(names, 'crossword', { width: 260, height: 260, gap: 2 }), biggestTile(names.slice(0, 2), 'crossword', { width: 260, height: 260, gap: 2 }));
+});
+
+test('extra blank tiles come and go without moving the names', () => {
+  const words = autoLayout(['ANNA', 'LIAM'], settings), more = keepWords(words, ['ANNA', '_', 'LIAM', '__'], settings);
+  assert.deepEqual([more[0], more[2]], words);
+  const { conflicts, outside, cells } = inspect(more, settings);
+  assert.deepEqual([conflicts, outside, cells.size], [0, 0, 10]);
+  assert.deepEqual(keepWords(more, ['ANNA', 'LIAM'], settings), words);
+  assert.equal(keepWords(words, ['ANNA', 'LIAM', 'NOAH'], settings), null);
+  assert.equal(keepWords(words, ['AN_NA', 'LIAM'], settings), null);
+  // A blank joins two words that do not touch, but cannot lie on another tile.
+  const apart = [{ text: 'BOB', x: 0, y: 0, dir: 'across' }, { text: 'TED', x: 4, y: 0, dir: 'across' }], at = (x) => [...apart, { text: '_', x, y: 0, dir: 'across' }];
+  assert.equal(solidPiece(inspect(at(3), settings).cells, settings).pieces.length, 1);
+  assert.equal(inspect(at(2), settings).conflicts, 1);
+  assert.equal(inspect([{ text: 'A_A', x: 0, y: 0, dir: 'down' }, { text: '_', x: 0, y: 1, dir: 'across' }], settings).conflicts, 1);
 });

@@ -1,5 +1,10 @@
 # Crossword tiles: changes
 
+## 0.5.0
+
+- Blank tiles: **Insert blank tile** puts one inside a name or adds an extra one. Extra ones can be added to a finished crossword without moving the names.
+- The computer's fonts are listed as soon as the plugin opens, once you have allowed it.
+
 ## 0.4.0
 
 - Letters line up in the middle of the tile in every font. Fonts whose J or Q hangs below the line used to push all the letters up.

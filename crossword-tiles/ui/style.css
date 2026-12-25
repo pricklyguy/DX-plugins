@@ -76,3 +76,4 @@ summary { cursor: pointer; font-size: 13px; }
 #accept { background: var(--accent); border-color: var(--accent); color: var(--accent-text); white-space: nowrap; }
 #accept:hover:enabled { color: var(--accent-text); filter: brightness(1.1); }
 @media (max-width: 700px) { main { display: flex; flex-direction: column; height: auto; min-height: 100vh; } .controls { border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; } .previewPanel { min-height: 550px; } }
+#addBlank { margin-top: 8px; }

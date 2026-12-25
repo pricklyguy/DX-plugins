@@ -1,4 +1,4 @@
-import { namesFromText, settingsFromValues, autoLayout, tileRows, inspect, groupCount, wordCells, vectorShapes, POINTS, placeOnPage, layersFor, layerWarnings, solidPiece, tooMuch, biggestTile, LAYERS } from '../layout.mjs';
+import { BLANK, validName, namesFromText, settingsFromValues, autoLayout, keepWords, tileRows, inspect, groupCount, wordCells, vectorShapes, POINTS, placeOnPage, layersFor, layerWarnings, solidPiece, tooMuch, biggestTile, LAYERS } from '../layout.mjs';
 import { WEIGHTS, NO_ADJUST, lineLetters, fontLetters, touchesValue } from '../letters.mjs';
 import { fontsProblem, fontsAllowed, listFonts, readFont } from './fonts.mjs';
 import { SHAPES, shapeOutline, selectedShape } from '../shapes.mjs';
@@ -72,7 +72,7 @@ function load() {
     $('points').checked = !!saved.points; $('outline').checked = !!saved.outline;
     $('tile').value = saved.tile; $('gap').value = saved.gap;
     if (Array.isArray(saved.board)) { boardEdited = true; [$('width').value, $('height').value] = saved.board; }
-    const good = Array.isArray(saved.words) && saved.words.every((w) => /^[A-Z]{2,18}$/.test(w?.text) && Number.isInteger(w.x) && Number.isInteger(w.y) && ['across', 'down'].includes(w.dir));
+    const good = Array.isArray(saved.words) && saved.words.every((w) => validName(w?.text) && Number.isInteger(w.x) && Number.isInteger(w.y) && ['across', 'down'].includes(w.dir));
     if (good && saved.arrangedText === saved.names) { words = saved.words; arrangedText = saved.arrangedText; }
   } catch { /* start fresh */ }
 }
@@ -91,7 +91,7 @@ function check(review) {
     const { pieces } = solidPiece(review.cells, settings);
     if (pieces.length > 1) notes.push(`This makes ${pieces.length} separate pieces. Drag words until they all touch, use smaller tiles, or press Arrange words to try again.`);
   } else if (mode() === 'crossword' && groupCount(words) > 1) notes.push(`The names form ${groupCount(words)} separate groups. Drag words together, use smaller tiles, or press Arrange words to try again.`);
-  if ($('points').checked && [...review.cells.values()].some(({ letter }) => touchesValue(letters, letter, POINTS[letter], adjust))) notes.push('Some letters run into their point values. Move them up or make them smaller.');
+  if ($('points').checked && [...review.cells.values()].some(({ letter }) => letter !== BLANK && touchesValue(letters, letter, POINTS[letter], adjust))) notes.push('Some letters run into their point values. Move them up or make them smaller.');
   if (design) {
     const place = placement();
     if (place.state === 'outside') notes.push(design.bounds ? 'There is no free room on the page, so the shapes will go beside your design. Move them before you run the job.' : 'This is bigger than the page. Use a smaller board or smaller tiles.');
@@ -258,13 +258,14 @@ async function loadFonts() {
   catch (error) { letterControls(error.message); return false; }
 }
 
-/** Bring back the letters of last time. A font needs the permission given then. */
+/** List the computer's fonts if that is already allowed, and bring back the letters of last time. */
 async function restoreLetters() {
   const wanted = picked;
   picked = { font: '', style: '', weight: 'normal' };
   letterControls();
+  if (await fontsAllowed()) await loadFonts();
   if (!wanted.font) return wanted.weight === 'normal' ? undefined : pickLetters(wanted);
-  if (await fontsAllowed() && await loadFonts() && families.has(wanted.font)) return pickLetters(wanted);
+  if (families.has(wanted.font)) return pickLetters(wanted);
   letterControls(`${wanted.font} is not loaded, so the letters are single line for now.`);
 }
 
@@ -300,7 +301,21 @@ $('fit').onclick = () => {
   } catch (error) { failure = error.message; draw(); }
 };
 $('arrange').onclick = () => { seed++; arrange(); };
-$('names').oninput = () => { failure = ''; notice = ''; try { settings = readSettings(); } catch (error) { failure = error.message; } draw(); save(); };
+$('names').oninput = () => {
+  failure = ''; notice = '';
+  try { settings = readSettings(); } catch (error) { failure = error.message; }
+  // Blank tiles can come and go without moving the names.
+  if (!failure && mode() !== 'tiles' && words.length) try {
+    const before = words, kept = keepWords(words, namesFromText($('names').value), settings);
+    if (kept) { words = kept; arrangedText = $('names').value; selected = Math.max(0, kept.findIndex((word) => !before.includes(word))); wordControls(); }
+  } catch { /* still typing */ }
+  draw(); save();
+};
+$('addBlank').onclick = () => {
+  const box = $('names');
+  box.setRangeText(BLANK, box.selectionStart, box.selectionEnd, 'end');
+  box.focus(); box.oninput();
+};
 $('tile').onchange = () => resize(false);
 $('gap').oninput = () => resize(false);
 for (const id of ['width', 'height']) $(id).onchange = () => { boardEdited = true; resize(); };

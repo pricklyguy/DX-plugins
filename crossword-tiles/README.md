@@ -15,9 +15,10 @@ Drag a word to move it, or open **Exact word positions**. Scroll over the pictur
 | Setting | What it does |
 |---|---|
 | Names | One per line, up to 30, with 2 to 18 letters each. Spaces, hyphens, apostrophes, and accents are dropped: "Mary Jane" becomes MARYJANE. |
+| Insert blank tile | Adds a `_` where you are typing. Each one is a tile with no letter and no points: MARY_ANN has one in the middle. On a line of its own it is an extra tile, and in a crossword you can drag it anywhere, such as between two words. |
 | Board width and height | The area to fill. A shape is made as large as this area allows. It starts 5 mm inside the edges of your laser or canvas page. |
 | Tile side | The edge of each square tile. |
-| Font, style, and weight | **Single line** letters are the fastest: the laser traces them once. Press **Use this computer's fonts** to pick an installed font. Fonts, and single line letters with a heavier weight, are filled in by engraving. Weight makes any font lighter or bolder. The font needs plain capital letters and numbers. |
+| Font, style, and weight | **Single line** letters are the fastest: the laser traces them once. Press **Use this computer's fonts** once to pick an installed font; after that they are listed when the plugin opens. Fonts, and single line letters with a heavier weight, are filled in by engraving. Weight makes any font lighter or bolder. The font needs plain capital letters and numbers. |
 | Adjust letter position and size | Letters line up in the middle of the tile in any font. These sliders move all of them together or change their size, in percent of the tile. **Reset** goes back. The plugin tells you if letters run into their point values. |
 | Gap between tiles | The space between tiles. With a gap of 0, tiles share edges and each edge is cut once, so the tiles arrive as straight cut lines instead of squares. For one solid piece, the gap is engraved instead of cut: each one is a closed shape that runs up to 1 mm past the cut edge, so the engraving is clean right up to it. A gap of 0 makes thin scored lines. |
 | Cut the shape's outline | Adds the edge of the shape as a cut. It turns on when you pick a shape other than the rectangle. |

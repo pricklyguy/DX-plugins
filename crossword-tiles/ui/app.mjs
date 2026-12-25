@@ -1,4 +1,4 @@
-import { BLANK, validName, namesFromText, settingsFromValues, autoLayout, keepWords, tileRows, inspect, groupCount, wordCells, vectorShapes, POINTS, placeOnPage, layersFor, layerWarnings, solidPiece, tooMuch, biggestTile, LAYERS } from '../layout.mjs';
+import { BLANK, validName, namesFromText, settingsFromValues, autoLayout, keepWords, tileRows, inspect, groupCount, wordCells, vectorShapes, tileValue, carryValues, placeOnPage, layersFor, layerWarnings, solidPiece, tooMuch, biggestTile, LAYERS } from '../layout.mjs';
 import { WEIGHTS, NO_ADJUST, lineLetters, fontLetters, touchesValue } from '../letters.mjs';
 import { fontsProblem, fontsAllowed, listFonts, readFont } from './fonts.mjs';
 import { SHAPES, shapeOutline, selectedShape } from '../shapes.mjs';
@@ -72,7 +72,8 @@ function load() {
     $('points').checked = !!saved.points; $('outline').checked = !!saved.outline;
     $('tile').value = saved.tile; $('gap').value = saved.gap;
     if (Array.isArray(saved.board)) { boardEdited = true; [$('width').value, $('height').value] = saved.board; }
-    const good = Array.isArray(saved.words) && saved.words.every((w) => validName(w?.text) && Number.isInteger(w.x) && Number.isInteger(w.y) && ['across', 'down'].includes(w.dir));
+    const good = Array.isArray(saved.words) && saved.words.every((w) => validName(w?.text) && Number.isInteger(w.x) && Number.isInteger(w.y) && ['across', 'down'].includes(w.dir)
+      && Object.values(w.values ?? {}).every((value) => /^\d{0,2}$/.test(value)));
     if (good && saved.arrangedText === saved.names) { words = saved.words; arrangedText = saved.arrangedText; }
   } catch { /* start fresh */ }
 }
@@ -91,7 +92,7 @@ function check(review) {
     const { pieces } = solidPiece(review.cells, settings);
     if (pieces.length > 1) notes.push(`This makes ${pieces.length} separate pieces. Drag words until they all touch, use smaller tiles, or press Arrange words to try again.`);
   } else if (mode() === 'crossword' && groupCount(words) > 1) notes.push(`The names form ${groupCount(words)} separate groups. Drag words together, use smaller tiles, or press Arrange words to try again.`);
-  if ($('points').checked && [...review.cells.values()].some(({ letter }) => letter !== BLANK && touchesValue(letters, letter, POINTS[letter], adjust))) notes.push('Some letters run into their point values. Move them up or make them smaller.');
+  if ([...review.cells.values()].some((cell) => cell.letter !== BLANK && touchesValue(letters, cell.letter, tileValue(cell, $('points').checked), adjust))) notes.push('Some letters run into their point values. Move them up or make them smaller.');
   if (design) {
     const place = placement();
     if (place.state === 'outside') notes.push(design.bounds ? 'There is no free room on the page, so the shapes will go beside your design. Move them before you run the job.' : 'This is bigger than the page. Use a smaller board or smaller tiles.');
@@ -121,17 +122,49 @@ function draw() {
     const d = item.rings.map((ring) => 'M' + ring.map(([x, y]) => `${x},${height - y}`).join('L') + (item.closed ? 'Z' : '')).join('');
     svg.append(el('path', { d, class: kinds[item.layer], 'fill-rule': 'evenodd' }));
   }
-  words.forEach((word, index) => wordCells(word).forEach((cell) => {
+  words.forEach((word, index) => wordCells(word).forEach((cell, at) => {
     if (cell.x < 0 || cell.y < 0 || cell.x >= cols || cell.y >= rows) return;
     const x = insetX + cell.x * pitch(), y = insetY + cell.y * pitch();
     if (index === selected) svg.append(el('rect', { x, y, width: tile, height: tile, class: 'picked' }));
-    svg.append(el('rect', { x, y, width: tile, height: tile, class: 'hit', 'data-word': index }));
+    svg.append(el('rect', { x, y, width: tile, height: tile, class: 'hit', 'data-word': index, 'data-tile': at }));
   }));
   $('count').textContent = `${review.cells.size} tiles · ${cols} × ${rows} grid`;
   check(review);
 }
 
+/** One box for each tile of the selected word, with the number that is on it. */
+function valueControls() {
+  const word = settings && words[selected];
+  $('values').hidden = !word;
+  if (!word) return;
+  const cells = wordCells(word), found = inspect(words, settings).cells, points = $('points').checked;
+  // Words that cross share a tile. Its number is kept with the word it was typed on, so it stays there in a new layout.
+  const sharing = (cell) => words.flatMap((w) => wordCells(w).flatMap((c, i) => c.x === cell.x && c.y === cell.y ? [[w, i]] : []));
+  const forget = (cell) => { for (const [w, i] of sharing(cell)) if (w.values) { const { [i]: _, ...rest } = w.values; w.values = Object.keys(rest).length ? rest : undefined; } };
+  const changed = () => cells.some((cell) => sharing(cell).some(([w, i]) => w.values?.[i] !== undefined));
+  $('valuesName').textContent = /[^_]/.test(word.text) ? word.text : 'the blank tiles';
+  $('valueBoxes').replaceChildren(...cells.map((cell, i) => {
+    const label = document.createElement('label'), input = document.createElement('input');
+    label.append(cell.letter === BLANK ? '\u00a0' : cell.letter, input);
+    input.type = 'text'; input.inputMode = 'numeric'; input.maxLength = 2; input.autocomplete = 'off';
+    input.setAttribute('aria-label', `Number on tile ${i + 1}, ${cell.letter === BLANK ? 'blank' : cell.letter}`);
+    input.value = tileValue(found.get(`${cell.x},${cell.y}`) ?? cell, points) ?? '';
+    input.onfocus = () => input.select();
+    input.oninput = () => {
+      input.value = input.value.replace(/\D/g, '');
+      forget(cell);
+      if (input.value !== (tileValue({ letter: cell.letter }, points) ?? '')) word.values = { ...word.values, [i]: input.value };
+      $('valuesReset').disabled = !changed();
+      draw(); save();
+    };
+    return label;
+  }));
+  $('valuesReset').disabled = !changed();
+  $('valuesReset').onclick = () => { cells.forEach(forget); valueControls(); draw(); save(); };
+}
+
 function wordControls() {
+  valueControls();
   $('gapHint').hidden = mode() !== 'solid';
   $('wordList').replaceChildren();
   if (!settings || !words.length) return;
@@ -166,7 +199,7 @@ function arrange(shrink = true) {
   const layOut = () => {
     const names = namesFromText($('names').value);
     settings = readSettings();
-    words = mode() === 'tiles' ? tileRows(names, settings) : autoLayout(names, settings, seed);
+    words = carryValues(words, mode() === 'tiles' ? tileRows(names, settings) : autoLayout(names, settings, seed));
     arrangedText = $('names').value; selected = 0; failure = '';
   };
   try {
@@ -307,7 +340,7 @@ $('names').oninput = () => {
   // Blank tiles can come and go without moving the names.
   if (!failure && mode() !== 'tiles' && words.length) try {
     const before = words, kept = keepWords(words, namesFromText($('names').value), settings);
-    if (kept) { words = kept; arrangedText = $('names').value; selected = Math.max(0, kept.findIndex((word) => !before.includes(word))); wordControls(); }
+    if (kept) { words = kept; arrangedText = $('names').value; const added = kept.findIndex((word) => !before.includes(word)); selected = Math.max(0, added < 0 ? kept.indexOf(before[selected]) : added); wordControls(); }
   } catch { /* still typing */ }
   draw(); save();
 };
@@ -320,7 +353,7 @@ $('tile').onchange = () => resize(false);
 $('gap').oninput = () => resize(false);
 for (const id of ['width', 'height']) $(id).onchange = () => { boardEdited = true; resize(); };
 for (const id of ['modeCrossword', 'modeSolid', 'modeTiles']) $(id).onchange = () => arrange();
-for (const id of ['outline', 'points']) $(id).onchange = () => { draw(); save(); };
+for (const id of ['outline', 'points']) $(id).onchange = () => { valueControls(); draw(); save(); };
 $('preview').addEventListener('wheel', (event) => {
   if (!settings) return;
   event.preventDefault();
@@ -342,7 +375,7 @@ $('preview').addEventListener('pointerdown', (event) => {
   }
   if (event.button) return;
   const index = Number(event.target.getAttribute('data-word'));
-  selected = index; const p = point(event); drag = { x: p.x, y: p.y, wordX: words[index].x, wordY: words[index].y, index };
+  selected = index; const p = point(event); drag = { x: p.x, y: p.y, wordX: words[index].x, wordY: words[index].y, index, tile: Number(event.target.getAttribute('data-tile')) };
   $('preview').setPointerCapture(event.pointerId); wordControls(); draw();
 });
 $('preview').addEventListener('pointermove', (event) => {
@@ -351,12 +384,17 @@ $('preview').addEventListener('pointermove', (event) => {
   const p = point(event), word = words[drag.index];
   const x = drag.wordX + Math.round((p.x - drag.x) / pitch()), y = drag.wordY + Math.round((p.y - drag.y) / pitch());
   if (x === word.x && y === word.y) return;
-  word.x = x; word.y = y;
+  word.x = x; word.y = y; drag.moved = true;
   wordControls(); draw();
 });
-for (const type of ['pointerup', 'pointercancel']) $('preview').addEventListener(type, () => {
+let tapped = null;   // the last tile clicked without dragging it, to notice a double click
+for (const type of ['pointerup', 'pointercancel']) $('preview').addEventListener(type, (event) => {
   pan = null; $('preview').classList.remove('panning');
-  if (drag) { drag = null; save(); }
+  if (!drag) return;
+  const { index, tile, moved } = drag, double = tapped?.index === index && tapped.tile === tile && event.timeStamp - tapped.time < 450;
+  drag = null; save();
+  tapped = moved || type === 'pointercancel' ? null : { index, tile, time: event.timeStamp };
+  if (tapped && double) $('valueBoxes').querySelectorAll('input')[tile]?.focus();
 });
 
 function stopWaiting() { clearTimeout(waiting); waiting = null; draw(); }

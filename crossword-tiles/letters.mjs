@@ -134,6 +134,7 @@ function layout({ boxes, letters, digits, capital }, letter, value, adjust) {
     numbers.push({ character, left, base: VALUE.low - digits.low * digitScale, scale: digitScale });
     left -= VALUE.space;
   }
+  if (letter === null) return { numbers };
   const valueTop = VALUE.low + (digits.high - digits.low) * digitScale, valueLeft = left;
 
   const capitalHeight = capital.high - capital.low;
@@ -156,10 +157,10 @@ function layout({ boxes, letters, digits, capital }, letter, value, adjust) {
   };
 }
 
-/** One tile's letter and point value in mm, as groups of rings. x, y is the tile's lower left corner. */
+/** One tile's letter (null for a blank tile) and point value in mm, as groups of rings. x, y is the tile's lower left corner. */
 export function tileLetter(set, letter, value, x, y, tile, adjust = NO_ADJUST) {
   const { letter: main, numbers } = layout(set, letter, value, adjust);
-  return [main, ...numbers].flatMap(({ character, left, base, scale }) => set.glyphs[character].map((group) => group.map((ring) => ring.map(
+  return [...(main ? [main] : []), ...numbers].flatMap(({ character, left, base, scale }) => set.glyphs[character].map((group) => group.map((ring) => ring.map(
     ([gx, gy]) => [x + (left + (gx - set.boxes[character].left) * scale) * tile, y + (base + gy * scale) * tile]))));
 }
 

@@ -1,5 +1,10 @@
 # Crossword tiles: changes
 
+## 0.6.0
+
+- A row of blank tiles can cross a blank in a name, and shares that tile. **Arrange words** joins them when it can, or drag the row there.
+- Change the number on any tile, including blank ones, such as a birth year on four blanks.
+
 ## 0.5.0
 
 - Blank tiles: **Insert blank tile** puts one inside a name or adds an extra one. Extra ones can be added to a finished crossword without moving the names.

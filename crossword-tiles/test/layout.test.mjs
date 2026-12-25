@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { namesFromText, settingsFromValues, autoLayout, keepWords, tileRows, inspect, groupCount, vectorShapes, placeOnPage, layersFor, layerWarnings, biggestTile, solidPiece, tooMuch, LAYERS, POINTS } from '../layout.mjs';
+import { namesFromText, settingsFromValues, autoLayout, keepWords, carryValues, tileValue, tileRows, inspect, groupCount, vectorShapes, placeOnPage, layersFor, layerWarnings, biggestTile, solidPiece, tooMuch, LAYERS, POINTS } from '../layout.mjs';
 import { SHAPES, shapeOutline, selectedShape, boxInside } from '../shapes.mjs';
 import { LETTERS, DIGITS, WEIGHTS, lineLetters, fontLetters, tileLetter, touchesValue, NO_ADJUST, packGroups } from '../letters.mjs';
 import { Font, Glyph, Path, parse } from '../vendor/opentype.mjs';
@@ -321,4 +321,42 @@ test('extra blank tiles come and go without moving the names', () => {
   assert.equal(solidPiece(inspect(at(3), settings).cells, settings).pieces.length, 1);
   assert.equal(inspect(at(2), settings).conflicts, 1);
   assert.equal(inspect([{ text: 'A_A', x: 0, y: 0, dir: 'down' }, { text: '_', x: 0, y: 1, dir: 'across' }], settings).conflicts, 1);
+});
+
+test('a row of blanks crosses a blank in a name', () => {
+  const cross = [{ text: 'ALY_K', x: 5, y: 0, dir: 'down' }, { text: '____', x: 2, y: 3, dir: 'across' }];
+  assert.deepEqual([inspect(cross, settings).conflicts, inspect(cross, settings).cells.size], [0, 8]);
+  assert.equal(solidPiece(inspect(cross, settings).cells, settings).pieces.length, 1);
+  assert.equal(inspect([cross[0], { ...cross[1], y: 2 }], settings).conflicts, 1, 'but not a letter');
+  // Automatic layouts join them, for a new layout and when the row is added later.
+  const names = ['MARIO', 'MICHELE', 'KYLA', 'DAVID', 'ALY_K', 'KYSON'], board = settingsFromValues(390, 390, 20, 2);
+  const all = autoLayout([...names, '____'], board), before = autoLayout(names, board), later = keepWords(before, [...names, '____'], board);
+  assert.deepEqual(later.slice(0, 6), before);
+  for (const words of [all, later]) {
+    const { conflicts, outside } = inspect(words, board);
+    assert.deepEqual([conflicts, outside, groupCount(words, true)], [0, 0, 1]);
+  }
+  // Names that only meet through a row of blanks are joined.
+  assert.equal(groupCount([{ text: 'A_A', x: 0, y: 0, dir: 'down' }, { text: 'B_B', x: 2, y: 0, dir: 'down' }, { text: '___', x: 0, y: 1, dir: 'across' }]), 1);
+});
+
+test('the number on a tile can be changed, also to 0 or none, and crossing words share it', () => {
+  assert.deepEqual([{ letter: 'K' }, { letter: 'K', value: '0' }, { letter: 'K', value: '' }, { letter: '_' }, { letter: '_', value: '7' }].map((cell) => tileValue(cell, true)), ['5', '0', null, null, '7']);
+  assert.deepEqual([{ letter: 'K' }, { letter: '_', value: '0' }].map((cell) => tileValue(cell, false)), [null, '0']);
+  const words = [{ text: 'ALY_K', x: 5, y: 0, dir: 'down' }, { text: '____', x: 2, y: 3, dir: 'across', values: { 0: '2', 1: '0', 2: '2', 3: '7' } }];
+  assert.equal(inspect(words, settings).cells.get('5,3').value, '7');
+  const letters = vectorShapes(words, settings).filter((shape) => shape.layer === LAYERS.letters);
+  assert.equal(letters.length, 8, 'four letters and four numbers');
+  for (const set of [lineLetters(), fontLetters(testFont())]) for (const digit of DIGITS) {
+    const box = extent(tileLetter(set, null, digit, 0, 0, 100));
+    assert.ok(box.left > 50 && box.right < 96 && box.low > 4 && box.high < 30);
+  }
+  const moved = carryValues(words, autoLayout(['____', 'ALY_K'], settings));
+  assert.deepEqual(moved.map((word) => word.values), [words[1].values, undefined]);
+});
+
+test('the layout slides over when a row of blanks needs room at the edge', () => {
+  const board = settingsFromValues(100, 100, 18, 2), words = [{ text: 'ALY_K', x: 0, y: 0, dir: 'down' }, { text: 'KYS', x: 0, y: 4, dir: 'across' }];
+  const [name, , row] = keepWords(words, ['ALY_K', 'KYS', '__'], board);
+  assert.deepEqual([name.x, name.y, row.x, row.y, row.dir], [1, 0, 0, 3, 'across']);
 });
